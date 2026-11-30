@@ -17,11 +17,11 @@ void handle_sigint(int sig) {
 int main(int argc, char **argv) {
     signal(SIGINT, handle_sigint);
 
-    const char *server_ip = (argc > 1) ? argv : SERVER_DEFAULT_IP;
-    int32_t start_x_m = (argc > 2) ? atoi(argv) : 0;
-    int32_t start_y_m = (argc > 3) ? atoi(argv) : 0;
-    int32_t turret_deg = (argc > 4) ? atoi(argv) : 0;
-    bool exposed = (argc > 5) ? (atoi(argv) != 0) : false;
+    const char *server_ip = (argc > 1) ? argv[1] : SERVER_DEFAULT_IP;
+    int32_t start_x_m = (argc > 2) ? atoi(argv[2]) : 0;
+    int32_t start_y_m = (argc > 3) ? atoi(argv[3]) : 0;
+    int32_t turret_deg = (argc > 4) ? atoi(argv[4]) : 0;
+    bool exposed = (argc > 5) ? (atoi(argv[5]) != 0) : false;
 
     if (enet_initialize() != 0) return EXIT_FAILURE;
 
@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
 
                 case ENET_EVENT_TYPE_RECEIVE:
                     if (event.packet->dataLength >= 1) {
-                        uint8_t type = event.packet->data;
+                        uint8_t type = event.packet->data[0];
 
                         if (type == PACKET_WELCOME && event.packet->dataLength == sizeof(PacketWelcome)) {
                             PacketWelcome *w = (PacketWelcome *)event.packet->data;

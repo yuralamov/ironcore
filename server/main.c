@@ -146,7 +146,7 @@ int main(void) {
             switch (event.type) {
                 case ENET_EVENT_TYPE_CONNECT: {
                     uint8_t id = (uint8_t)event.peer->incomingPeerID;
-                    char ip_str = "unknown";
+                    char ip_str[64] = "unknown";
                     enet_address_get_host_ip(&event.peer->address, ip_str, sizeof(ip_str));
 
                     uint8_t team = (id % 2 == 0) ? TEAM_ALPHA : TEAM_BRAVO;
@@ -177,7 +177,7 @@ int main(void) {
                 case ENET_EVENT_TYPE_RECEIVE: {
                     uint8_t id = (uint8_t)event.peer->incomingPeerID;
                     if (event.packet->dataLength >= 1 && players[id].is_connected) {
-                        uint8_t type = event.packet->data;
+                        uint8_t type = event.packet->data[0];;
                         if (type == PACKET_STATE_REPORT && event.packet->dataLength == sizeof(PacketStateReport)) {
                             PacketStateReport *rep = (PacketStateReport *)event.packet->data;
                             players[id].pos = rep->pos;
