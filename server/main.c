@@ -29,6 +29,7 @@ typedef struct {
     uint8_t condition_pct;
     uint32_t base_vision_mm;
     uint32_t radio_range_mm;
+    bool has_reported;
 } ServerPlayer;
 
 static ServerPlayer players[MAX_PLAYERS];
@@ -57,12 +58,12 @@ static void broadcast_intel_updates(uint32_t current_tick) {
     bool direct_sight[MAX_PLAYERS][MAX_PLAYERS] = {0};
 
     for (int i = 0; i < MAX_PLAYERS; i++) {
-        if (!players[i].is_connected) continue;
+        if (!players[i].is_connected || !players[i].has_reported) continue;
         int32_t fov = (players[i].state_flags & STATE_FLAG_COMMANDER_EXPOSED)
                       ? deg_to_angle(60) : deg_to_angle(30);
 
         for (int j = 0; j < MAX_PLAYERS; j++) {
-            if (i == j || !players[j].is_connected) continue;
+            if (!players[j].is_connected || !players[j].has_reported) continue;
             uint32_t eff_range = calc_vision_range(&players[i], &players[j]);
             if (is_in_vision_cone(players[i].pos, players[i].turret_yaw, fov, eff_range, players[j].pos)) {
                 direct_sight[i][j] = true;
@@ -186,6 +187,7 @@ int main(void) {
                             players[id].speed_mm_s = rep->speed_mm_s;
                             players[id].state_flags = rep->state_flags;
                             players[id].fuel_liters = rep->fuel_liters;
+                            players[id].has_reported = true;
                         }
                     }
                     enet_packet_destroy(event.packet);

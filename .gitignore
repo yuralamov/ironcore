@@ -21,3 +21,4 @@ client/ironcore_client
 .idea/
 compile_commands.json
 
+messages.txt

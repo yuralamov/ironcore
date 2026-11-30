@@ -1,0 +1,85 @@
+#include <math.h>
+#include <raylib.h>
+#include "client_state.h"
+
+static Vector2 world_to_screen(Vec2i pos) {
+    float sx = (SCREEN_W * 0.5f) + ((float)pos.x / METER_MM) * PIXELS_PER_METER;
+    float sy = (SCREEN_H * 0.5f) - ((float)pos.y / METER_MM) * PIXELS_PER_METER;
+    return (Vector2){ sx, sy };
+}
+
+static float angle_to_raylib_deg(int32_t a) {
+    return -(float)a * (360.0f / (float)ANGLE_FULL);
+}
+
+void render_tactical_board(ClientApp *app, uint32_t now_ms) {
+    BeginDrawing();
+    ClearBackground((Color){ 235, 230, 215, 255 }); // Бумажный тактический планшет
+
+    // Координатная сетка (шаг 100 м)
+    for (int x = 0; x <= SCREEN_W; x += 100) {
+        DrawLine(x, 0, x, SCREEN_H, (Color){ 200, 195, 180, 255 });
+    }
+    for (int y = 0; y <= SCREEN_H; y += 100) {
+        DrawLine(0, y, SCREEN_W, y, (Color){ 200, 195, 180, 255 });
+    }
+
+    // Условные изогипсы высоты в центре карты
+    DrawCircleLines(SCREEN_W / 2, SCREEN_H / 2, 180, (Color){ 165, 120, 80, 140 });
+    DrawCircleLines(SCREEN_W / 2, SCREEN_H / 2, 280, (Color){ 165, 120, 80, 140 });
+
+    Vector2 me_scr = world_to_screen(app->pos);
+
+    // Круг дальности радиосвязи (800 м)
+    DrawCircleLines((int)me_scr.x, (int)me_scr.y, 800.0f * PIXELS_PER_METER, (Color){ 40, 100, 180, 90 });
+
+    // Сектор обзора (расширяется, если командир вылез из люка)
+    float view_range = (app->commander_exposed ? 700.0f : 400.0f) * PIXELS_PER_METER;
+    float half_fov_deg = app->commander_exposed ? 60.0f : 30.0f;
+    float ray_deg = angle_to_raylib_deg(app->turret_yaw);
+    DrawCircleSector(me_scr, view_range, ray_deg - half_fov_deg, ray_deg + half_fov_deg, 24,
+                     (Color){ 60, 160, 80, 45 });
+
+    // Отрисовка обнаруженных танков и «призрачных меток» тактической памяти (15 сек)
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        TrackedContact *tc = &app->tracked[i];
+        if (!tc->active) continue;
+
+        uint32_t age = now_ms - tc->last_seen_ms;
+        if (age > 15000) {
+            tc->active = false;
+            continue;
+        }
+
+        bool is_stale = (age > 250); // Потерян из виду -> призрак памяти
+        Vector2 p_scr = world_to_screen(tc->pos);
+        Color col = (tc->team_id == app->my_team) ? BLUE : RED;
+        if (is_stale) col.a = 90;
+
+        DrawPoly(p_scr, 4, 10.0f, angle_to_raylib_deg(tc->hull_yaw), col);
+
+        if (tc->team_id == app->my_team && !is_stale) {
+            DrawText(TextFormat("ALLY %u [F:%u%%]", tc->player_id, tc->fuel_pct),
+                     (int)p_scr.x + 12, (int)p_scr.y - 8, 12, col);
+        } else {
+            DrawText(TextFormat("ID:%u%s", tc->player_id, is_stale ? " (?)" : ""),
+                     (int)p_scr.x + 12, (int)p_scr.y - 8, 12, col);
+        }
+    }
+
+    // Отрисовка своего танка (корпус + ствол башни)
+    DrawPoly(me_scr, 4, 11.0f, angle_to_raylib_deg(app->hull_yaw), DARKGREEN);
+    float rad = -(float)app->turret_yaw * (2.0f * PI / (float)ANGLE_FULL);
+    Vector2 barrel_end = { me_scr.x + cosf(rad) * 20.0f, me_scr.y + sinf(rad) * 20.0f };
+    DrawLineEx(me_scr, barrel_end, 3.0f, BLACK);
+
+    // Панель телеметрии (HUD)
+    DrawRectangle(10, 10, 390, 135, (Color){ 30, 35, 30, 210 });
+    DrawText(TextFormat("ID: %u | Team: %u | Net: %s", app->my_id, app->my_team, app->connected ? "ONLINE" : "OFFLINE"), 20, 18, 16, RAYWHITE);
+    DrawText(TextFormat("Pos: (%d, %d) m | Speed: %d km/h", app->pos.x / 1000, app->pos.y / 1000, (app->speed_mm_s * 36) / 10000), 20, 40, 16, LIGHTGRAY);
+    DrawText(TextFormat("Fuel: %u / 460 L | Engine [R]: %s", app->fuel_ml / 1000, app->engine_running ? "ON" : "OFF"), 20, 62, 16, ORANGE);
+    DrawText(TextFormat("Commander [E]: %s | Camo [C]: %s", app->commander_exposed ? "EXPOSED" : "HATCHED", app->camo_net ? "ACTIVE" : "OFF"), 20, 84, 16, SKYBLUE);
+    DrawText("WASD: Drive | Arrows: Turret | E: Hatch | C: Camo", 20, 112, 14, GREEN);
+
+    EndDrawing();
+}

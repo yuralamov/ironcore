@@ -1,13 +1,14 @@
 CC = clang
-CFLAGS = -std=c17 -Wall -Wextra -Wpedantic -O2 -I../common
-LDFLAGS = $(shell pkg-config --libs libenet)
+CFLAGS = -std=c17 -Wall -Wextra -Wpedantic -O2 -I../common -I/usr/local/include
+LDFLAGS = -L/usr/local/lib $(shell pkg-config --libs libenet) -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 TARGET = ironcore_client
-SRC = main.c
+SRCS = main.c net_client.c render_board.c
 
 all: $(TARGET)
 
-$(TARGET): $(SRC)
-	$(CC) $(CFLAGS) $(SRC) -o $(TARGET) $(LDFLAGS)
+$(TARGET): $(SRCS)
+	$(CC) $(CFLAGS) $(SRCS) -o $(TARGET) $(LDFLAGS)
 
 clean:
 	rm -f $(TARGET)
+

@@ -1,127 +1,83 @@
-#include <stdio.h>
 #include <stdlib.h>
-#include <stdbool.h>
-#include <signal.h>
-#include <enet/enet.h>
-#include "../common/protocol.h"
-#include "../common/fixed_math.h"
+#include <string.h>
+#include <math.h>
+#include <raylib.h>
+#include "client_state.h"
 
-static volatile bool is_running = true;
+static void update_local_physics(ClientApp *app, float dt) {
+    if (IsKeyPressed(KEY_E)) app->commander_exposed = !app->commander_exposed;
+    if (IsKeyPressed(KEY_R)) app->engine_running = !app->engine_running;
+    if (IsKeyPressed(KEY_C) && app->speed_mm_s == 0) app->camo_net = !app->camo_net;
 
-void handle_sigint(int sig) {
-    (void)sig;
-    is_running = false;
+    // Поворот башни стрелками
+    int32_t turret_turn = (int32_t)(900.0f * dt);
+    if (IsKeyDown(KEY_LEFT))  app->turret_yaw = angle_norm(app->turret_yaw + turret_turn);
+    if (IsKeyDown(KEY_RIGHT)) app->turret_yaw = angle_norm(app->turret_yaw - turret_turn);
+
+    // Движение корпуса (при работающем двигателе и наличии топлива)
+    if (app->engine_running && app->fuel_ml > 0) {
+        int32_t hull_turn = (int32_t)(600.0f * dt);
+        if (IsKeyDown(KEY_A)) {
+            app->hull_yaw = angle_norm(app->hull_yaw + hull_turn);
+            app->turret_yaw = angle_norm(app->turret_yaw + hull_turn);
+        }
+        if (IsKeyDown(KEY_D)) {
+            app->hull_yaw = angle_norm(app->hull_yaw - hull_turn);
+            app->turret_yaw = angle_norm(app->turret_yaw - hull_turn);
+        }
+
+        if (IsKeyDown(KEY_W)) {
+            app->speed_mm_s += (int32_t)(8000.0f * dt);
+            if (app->speed_mm_s > 14000) app->speed_mm_s = 14000;
+            app->camo_net = false;
+        } else if (IsKeyDown(KEY_S)) {
+            app->speed_mm_s -= (int32_t)(8000.0f * dt);
+            if (app->speed_mm_s < -5000) app->speed_mm_s = -5000;
+            app->camo_net = false;
+        } else {
+            app->speed_mm_s = (int32_t)(app->speed_mm_s * 0.92f);
+            if (abs(app->speed_mm_s) < 100) app->speed_mm_s = 0;
+        }
+
+        // Расход топлива: холостой ход + нагрузка от скорости
+        uint32_t burn = (uint32_t)((5.0f + (fabsf((float)app->speed_mm_s) / 1000.0f) * 3.0f) * dt);
+        app->fuel_ml = (app->fuel_ml > burn) ? (app->fuel_ml - burn) : 0;
+    } else {
+        app->speed_mm_s = 0;
+    }
+
+    int32_t step_mm = (int32_t)((float)app->speed_mm_s * dt);
+    app->pos.x += (step_mm * fixed_cos(app->hull_yaw)) >> TRIG_SHIFT;
+    app->pos.y += (step_mm * fixed_sin(app->hull_yaw)) >> TRIG_SHIFT;
 }
 
-// Запуск: ./ironcore_client [IP] [X_m] [Y_m] [Turret_deg] [Exposed_0_or_1]
 int main(int argc, char **argv) {
-    signal(SIGINT, handle_sigint);
-
     const char *server_ip = (argc > 1) ? argv[1] : SERVER_DEFAULT_IP;
     int32_t start_x_m = (argc > 2) ? atoi(argv[2]) : 0;
     int32_t start_y_m = (argc > 3) ? atoi(argv[3]) : 0;
-    int32_t turret_deg = (argc > 4) ? atoi(argv[4]) : 0;
-    bool exposed = (argc > 5) ? (atoi(argv[5]) != 0) : false;
 
-    if (enet_initialize() != 0) return EXIT_FAILURE;
+    ClientApp app = {0};
+    app.pos = (Vec2i){ start_x_m * METER_MM, start_y_m * METER_MM };
+    app.engine_running = true;
+    app.fuel_ml = 460000;
 
-    ENetHost *client = enet_host_create(NULL, 1, 2, 0, 0);
-    if (!client) {
-        enet_deinitialize();
+    if (!net_init(&app, server_ip)) {
         return EXIT_FAILURE;
     }
 
-    ENetAddress address = {0};
-    enet_address_set_host(&address, server_ip);
-    address.port = SERVER_PORT;
+    InitWindow(SCREEN_W, SCREEN_H, "IronCore - Tactical Command Board");
+    SetTargetFPS(60);
 
-    printf("[CLIENT] Connecting to %s:%d (Pos: %d,%d m | Yaw: %d deg | Exposed: %d)...\n",
-           server_ip, SERVER_PORT, start_x_m, start_y_m, turret_deg, exposed);
+    while (!WindowShouldClose()) {
+        uint32_t now_ms = enet_time_get();
+        float dt = GetFrameTime();
 
-    ENetPeer *peer = enet_host_connect(client, &address, 2, 0);
-    if (!peer) {
-        enet_host_destroy(client);
-        enet_deinitialize();
-        return EXIT_FAILURE;
+        net_update(&app, now_ms);
+        update_local_physics(&app, dt);
+        render_tactical_board(&app, now_ms);
     }
 
-    ENetEvent event;
-    bool connected = false;
-    uint8_t my_id = 255;
-    uint8_t my_team = 0;
-    uint32_t client_tick = 0;
-    uint32_t last_report_time = 0;
-    uint32_t last_print_time = 0;
-
-    while (is_running) {
-        while (enet_host_service(client, &event, 10) > 0) {
-            switch (event.type) {
-                case ENET_EVENT_TYPE_CONNECT:
-                    printf("[CLIENT] Connected!\n");
-                    connected = true;
-                    break;
-
-                case ENET_EVENT_TYPE_RECEIVE:
-                    if (event.packet->dataLength >= 1) {
-                        uint8_t type = event.packet->data[0];
-
-                        if (type == PACKET_WELCOME && event.packet->dataLength == sizeof(PacketWelcome)) {
-                            PacketWelcome *w = (PacketWelcome *)event.packet->data;
-                            my_id = w->player_id;
-                            my_team = w->team_id;
-                            printf("[CLIENT] Welcome! ID: %u | Team: %u | Seed: 0x%X\n",
-                                   my_id, my_team, w->battle_seed);
-                        } else if (type == PACKET_INTEL_UPDATE && event.packet->dataLength >= 6) {
-                            PacketIntelUpdate *intel = (PacketIntelUpdate *)event.packet->data;
-                            uint32_t now = enet_time_get();
-                            if (now - last_print_time >= 1000) {
-                                last_print_time = now;
-                                printf("[INTEL Tick %u] Contacts: %u\n", intel->server_tick, intel->contact_count);
-                                for (uint8_t i = 0; i < intel->contact_count; i++) {
-                                    IntelContact *c = &intel->contacts[i];
-                                    const char *rel = (c->team_id == my_team) ? "ALLY" : "ENEMY";
-                                    const char *src = (c->source == CONTACT_DIRECT_VISION) ? "VISION" : "RADIO";
-                                    printf("  -> [%s] ID:%u via %s at (%d, %d) m\n",
-                                           rel, c->player_id, src, c->pos.x / METER_MM, c->pos.y / METER_MM);
-                                }
-                            }
-                        }
-                    }
-                    enet_packet_destroy(event.packet);
-                    break;
-
-                case ENET_EVENT_TYPE_DISCONNECT:
-                    printf("[CLIENT] Disconnected.\n");
-                    connected = false;
-                    is_running = false;
-                    break;
-
-                default: break;
-            }
-        }
-
-        uint32_t now = enet_time_get();
-        if (connected && (now - last_report_time >= (1000 / TICK_RATE))) {
-            last_report_time = now;
-            client_tick++;
-
-            PacketStateReport rep = {
-                .type = PACKET_STATE_REPORT,
-                .client_tick = client_tick,
-                .pos = { .x = start_x_m * METER_MM, .y = start_y_m * METER_MM },
-                .hull_yaw = deg_to_angle(turret_deg),
-                .turret_yaw = deg_to_angle(turret_deg),
-                .speed_mm_s = 0,
-                .state_flags = exposed ? STATE_FLAG_COMMANDER_EXPOSED : 0,
-                .fuel_liters = 460
-            };
-            enet_peer_send(peer, 1, enet_packet_create(&rep, sizeof(rep), ENET_PACKET_FLAG_UNSEQUENCED));
-        }
-    }
-
-    if (connected) enet_peer_disconnect_now(peer, 0);
-    enet_host_destroy(client);
-    enet_deinitialize();
-    printf("[CLIENT] Exited cleanly.\n");
+    CloseWindow();
+    net_shutdown(&app);
     return EXIT_SUCCESS;
 }
