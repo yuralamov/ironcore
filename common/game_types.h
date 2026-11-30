@@ -5,45 +5,61 @@
 #include <stdbool.h>
 
 typedef enum {
-    VEHICLE_LIGHT_BASE = 1, // Базовая стартовая легкая машина
+    VEHICLE_LIGHT_BASE = 1,
     VEHICLE_MEDIUM_BASE,
     VEHICLE_HEAVY_BASE
 } VehicleClass;
 
+// 4 функциональных поста экипажа (Командир = сам игрок)
 typedef enum {
-    MOD_NONE = 0,
-    MOD_GUN,
-    MOD_ENGINE,
-    MOD_ARMOR,
-    MOD_OPTICS
-} ModuleSlot;
+    POST_COMMANDER = 0,
+    POST_GUNNER,
+    POST_LOADER,
+    POST_DRIVER,
+    POST_COUNT
+} CrewPostType;
 
-// Уровни/статус модулей на конкретной машине (0 - базовый/не установлен, 1..N - уровень)
+// Состояние одного поста в бою
 typedef struct {
-    uint8_t gun_level;
-    uint8_t engine_level;
-    uint8_t armor_level;
-    uint8_t optics_level;
-} VehicleModules;
+    uint8_t health;         // 0..100 (0 для командира = танк потерян)
+    uint8_t efficiency;     // 0..100 (падает при контузии и совмещении постов)
+    bool is_reassigned;     // true, если пост занят другим членом экипажа
+} CrewPostState;
 
-// Единица бронетехники (может быть продана игроку или сдана в утиль)
-typedef struct {
-    uint32_t vehicle_id;
-    uint8_t owner_id;       // Текущий владелец
-    VehicleClass vclass;
-    VehicleModules modules;
-    uint32_t scrap_value;   // Награда за сдачу в утиль
-    uint32_t market_price;  // Цена продажи другому игроку
-    bool is_active;
-} Vehicle;
-
-// Постоянный профиль экипажа игрока (не зависит от числа членов экипажа и смены машин)
+// Постоянный профиль экипажа игрока в ангаре
 typedef struct {
     uint8_t player_id;
-    uint32_t xp;            // Общий опыт (может уменьшаться при штрафах за тимкилл)
-    uint8_t commander_lvl;  // Обзор, координация, бонус к опыту
-    uint8_t gunner_lvl;     // Наведение и точность
-    uint8_t driver_lvl;     // Подвижность, маневренность, ремонт/тяга
+    uint32_t xp;
+    uint8_t commander_lvl;
+    uint8_t gunner_lvl;
+    uint8_t loader_lvl;
+    uint8_t driver_lvl;
+    uint8_t medical_status; // 0..100% (процент восстановления здоровья в ангаре)
 } CrewProfile;
+
+// Установленные на машину модули
+typedef struct {
+    uint8_t gun_id;
+    uint8_t engine_id;
+    uint8_t suspension_id;
+    uint8_t optics_id;
+    uint8_t radio_id;
+    uint8_t special_id;     // ДЗ, КАЗ, РЭБ, дрон, масксеть и т.д.
+} VehicleModules;
+
+// Единица бронетехники игрока
+typedef struct {
+    uint32_t vehicle_id;
+    uint8_t owner_id;
+    VehicleClass vclass;
+    VehicleModules modules;
+    uint16_t current_mass_kg;
+    uint16_t max_payload_kg;
+    uint16_t power_used_w;
+    uint16_t power_supply_w;
+    uint8_t condition;      // 0..100% технической исправности (для допуска из ангара)
+    uint32_t scrap_value;
+    uint32_t market_price;
+} Vehicle;
 
 #endif // IRONCORE_GAME_TYPES_H

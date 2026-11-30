@@ -43,7 +43,7 @@ int main(void) {
             switch (event.type) {
                 case ENET_EVENT_TYPE_CONNECT: {
                     uint8_t id = (uint8_t)event.peer->incomingPeerID;
-                    char ip_str[46] = "unknown";
+                    char ip_str[32] = "unknown";
                     enet_address_get_host_ip(&event.peer->address, ip_str, sizeof(ip_str));
 
                     printf("[SERVER] Client connected from %s:%u -> Assigned ID: %u\n",
