@@ -75,4 +75,7 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms);
 // Функции отправки выстрела
 void net_send_shoot(ClientApp *app, uint32_t now_ms);
 
+// Функции управления и физики танка (tank_control.c)
+void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms);
+
 #endif // IRONCORE_CLIENT_STATE_H
