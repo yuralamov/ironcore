@@ -8,6 +8,7 @@
 #include "../common/fixed_math.h"
 #include "../common/map_data.h"
 #include "../common/ballistics.h"
+#include "../common/crew_sim.h"
 
 #define MAX_PROJECTILES 64
 #define TANK_RADIUS_MM 3000
@@ -26,7 +27,7 @@ typedef struct {
     uint16_t fuel_liters;
     uint16_t max_fuel_liters;
     uint8_t condition_pct;
-    uint8_t commander_hp;
+    TankCrewState crew;
     HullArmor armor;
     uint32_t base_vision_mm;
     uint32_t radio_range_mm;

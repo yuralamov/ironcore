@@ -101,10 +101,11 @@ typedef struct {
     uint8_t shooter_id;
     uint8_t target_id;
     uint8_t shell_type;      // SHELL_AP / SHELL_HE
-    uint8_t outcome;         // HitOutcome (рикошет, непробитие, контузия, пробитие)
+    uint8_t outcome;         // HitOutcome
     Vec2i impact_pos;        // Координаты точки попадания / взрыва
     uint8_t concussion_power;// Сила контузии (0..100)
     uint8_t internal_damage; // Урон узлам (0..100)
+    uint8_t hit_post;        // Задетый пост экипажа (CrewPostType или 255 если никто не задет)
     bool target_destroyed;   // true, если командир убит или детонировал БК
 } PacketCombatEvent;
 

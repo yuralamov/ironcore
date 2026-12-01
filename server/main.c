@@ -52,7 +52,7 @@ int main(void) {
                     p->fuel_liters = 460;
                     p->max_fuel_liters = 460;
                     p->condition_pct = 100;
-                    p->commander_hp = 100;
+                    crew_init_healthy(&p->crew);
                     p->armor = (HullArmor){ .front_mm = 45, .side_mm = 45, .rear_mm = 40, .quality_pct = 95 };
                     p->base_vision_mm = 400 * METER_MM;
                     p->radio_range_mm = 800 * METER_MM;

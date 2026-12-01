@@ -17,7 +17,7 @@ static void notify_combat_event(ServerWorld *world, const PacketCombatEvent *ev)
 
 void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t shell_type, int32_t aim_yaw) {
     ServerPlayer *shooter = &world->players[shooter_id];
-    if (!shooter->is_connected || !shooter->has_reported || shooter->commander_hp == 0) {
+    if (!shooter->is_connected || !shooter->has_reported || shooter->crew.posts[POST_COMMANDER].health == 0) {
         return;
     }
 
@@ -72,8 +72,8 @@ void combat_update_projectiles(ServerWorld *world) {
         for (int t = 0; t < MAX_PLAYERS; t++) {
             ServerPlayer *tgt = &world->players[t];
             if (t == pr->shooter_id || !tgt->is_connected || !tgt->has_reported) continue;
-            if (tgt->commander_hp == 0) continue;
-
+            if (tgt->crew.posts[POST_COMMANDER].health == 0) continue;
+            
             ObstacleBox tank_box = {
                 tgt->pos.x - TANK_RADIUS_MM, tgt->pos.y - TANK_RADIUS_MM,
                 tgt->pos.x + TANK_RADIUS_MM, tgt->pos.y + TANK_RADIUS_MM
@@ -82,22 +82,28 @@ void combat_update_projectiles(ServerWorld *world) {
                 uint32_t dist = vec2i_dist(pr->start_pos, tgt->pos);
                 HitResult hr = ballistics_resolve_hit(&pr->spec, &tgt->armor,
                                                       pr->dir_yaw, tgt->hull_yaw, dist, &world->battle_seed);
-
+            
+                uint8_t hit_post = 255;
+                uint8_t post_dmg = 0;
+            
                 if (hr.internal_damage > 0) {
                     tgt->condition_pct = (tgt->condition_pct > hr.internal_damage)
                                          ? (tgt->condition_pct - hr.internal_damage) : 0;
                     if (hr.outcome == HIT_PENETRATION) {
-                        uint8_t cmd_dmg = hr.internal_damage / 2;
-                        tgt->commander_hp = (tgt->commander_hp > cmd_dmg)
-                                            ? (tgt->commander_hp - cmd_dmg) : 0;
+                        // Выбираем случайный пост экипажа, пораженный конусом осколков (0..3)
+                        hit_post = (uint8_t)(xorshift32(&world->battle_seed) % POST_COUNT);
+                        post_dmg = hr.internal_damage;
                     }
                 }
-
-                bool destroyed = (tgt->commander_hp == 0 || tgt->condition_pct == 0);
-                printf("[COMBAT] P%u hit P%u (%s) | Pen: %umm vs Armor: %umm | Outcome: %u | Destroyed: %d\n",
+            
+                // Применяем урон по посту и общую фугасную контузию
+                crew_apply_hit(&tgt->crew, hit_post, post_dmg, hr.concussion_power);
+            
+                bool destroyed = (tgt->crew.posts[POST_COMMANDER].health == 0 || tgt->condition_pct == 0);
+                printf("[COMBAT] P%u hit P%u (%s) | Pen: %umm vs Armor: %umm | Post: %u | Destroyed: %d\n",
                        pr->shooter_id, t, (pr->spec.type == SHELL_AP) ? "AP" : "HE",
-                       hr.actual_pen_mm, hr.effective_armor_mm, hr.outcome, destroyed);
-
+                       hr.actual_pen_mm, hr.effective_armor_mm, hit_post, destroyed);
+            
                 PacketCombatEvent ev = {
                     .type = PACKET_COMBAT_EVENT,
                     .shooter_id = pr->shooter_id,
@@ -107,6 +113,7 @@ void combat_update_projectiles(ServerWorld *world) {
                     .impact_pos = tgt->pos,
                     .concussion_power = hr.concussion_power,
                     .internal_damage = hr.internal_damage,
+                    .hit_post = hit_post,
                     .target_destroyed = destroyed
                 };
                 notify_combat_event(world, &ev);
@@ -115,6 +122,7 @@ void combat_update_projectiles(ServerWorld *world) {
                 break;
             }
         }
+
         if (hit_tank) continue;
 
         pr->pos = next_pos;
