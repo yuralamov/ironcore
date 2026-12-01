@@ -93,16 +93,29 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     DrawLineEx(me_scr, barrel_end, 3.0f, BLACK);
 
     // Панель телеметрии (HUD)
-    DrawRectangle(10, 10, 390, 135, (Color){ 30, 35, 30, 210 });
-    DrawText(TextFormat("ID: %u | Team: %u | Net: %s", app->my_id, app->my_team, app->connected ? "ONLINE" : "OFFLINE"), 20, 18, 16, RAYWHITE);
-    DrawText(TextFormat("Pos: (%d, %d) m | Speed: %d km/h", app->pos.x / 1000, app->pos.y / 1000, (app->speed_mm_s * 36) / 10000), 20, 40, 16, LIGHTGRAY);
-    DrawText(TextFormat("Fuel: %u / 460 L | Engine [R]: %s", app->fuel_ml / 1000, app->engine_running ? "ON" : "OFF"), 20, 62, 16, ORANGE);
-    uint8_t forest_camo = map_get_cover_bonus(&app->map, app->pos);
-    DrawText(TextFormat("Hatch [E]: %s | Camo [C]: %s | Forest: +%u%%",
-             app->commander_exposed ? "OPEN" : "CLOSED",
-             app->camo_net ? "NET" : "OFF",
-             forest_camo), 20, 84, 16, SKYBLUE);
-    DrawText("WASD: Drive | Arrows: Turret | E: Hatch | C: Camo", 20, 112, 14, GREEN);
+    DrawRectangle(10, 10, 420, 185, (Color){ 30, 35, 30, 215 });
+    DrawText(TextFormat("ID: %u | Team: %u | HP: %u%% | Concussion: %u%%",
+             app->my_id, app->my_team, app->condition_pct, app->concussion_pct), 20, 18, 16,
+             app->is_destroyed ? RED : RAYWHITE);
+    DrawText(TextFormat("Pos: (%d, %d) m | Speed: %d km/h",
+             app->pos.x / 1000, app->pos.y / 1000, (app->speed_mm_s * 36) / 10000), 20, 40, 16, LIGHTGRAY);
+    DrawText(TextFormat("Fuel: %u / 460 L | Engine [R]: %s",
+             app->fuel_ml / 1000, app->engine_running ? "ON" : "OFF"), 20, 62, 16, ORANGE);
+    DrawText(TextFormat("Shell [1/2]: %s | Reload: %s",
+             (app->selected_shell == SHELL_AP) ? "AP (76mm)" : "HE (76mm)",
+             (now_ms - app->last_shot_ms >= 3000) ? "READY" : "LOADING..."), 20, 84, 16, YELLOW);
+    DrawText(TextFormat("Last Event: %s",
+             (app->combat_status_msg[0] != '\0') ? app->combat_status_msg : "None"), 20, 108, 15, SKYBLUE);
+    DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire", 20, 136, 14, GREEN);
+    DrawText("1/2: AP/HE | E: Hatch | C: Camo | R: Engine", 20, 158, 14, GREEN);
+
+    // Вспышка попадания / разрыва снаряда
+    if (app->has_impact_fx && (now_ms - app->last_impact_ms < 1500)) {
+        Vector2 imp_scr = world_to_screen(app->last_impact_pos);
+        float alpha = 1.0f - ((float)(now_ms - app->last_impact_ms) / 1500.0f);
+        DrawCircleV(imp_scr, 14.0f, Fade(ORANGE, alpha));
+        DrawCircleLines((int)imp_scr.x, (int)imp_scr.y, 22.0f, Fade(RED, alpha));
+    }
 
     EndDrawing();
 }

@@ -7,6 +7,7 @@
 #include "../common/protocol.h"
 #include "../common/fixed_math.h"
 #include "../common/map_data.h"
+#include "../common/ballistics.h"
 
 #define SCREEN_W 1200
 #define SCREEN_H 800
@@ -48,6 +49,19 @@ typedef struct {
     // Тактическая память (видимые цели + призраки)
     BattleMap map;
     TrackedContact tracked[MAX_PLAYERS];
+    
+    // Боевое состояние (стрельба и контузия)
+    uint8_t selected_shell;     // SHELL_AP или SHELL_HE
+    uint32_t last_shot_ms;      // Время последнего выстрела (для перезарядки)
+    uint8_t condition_pct;      // Исправность своего танка (0..100%)
+    uint8_t concussion_pct;     // Уровень контузии экипажа (0..100%)
+    bool is_destroyed;          // true, если танк уничтожен
+
+    // Визуальный эффект последнего попадания на карте
+    bool has_impact_fx;
+    Vec2i last_impact_pos;
+    uint32_t last_impact_ms;
+    char combat_status_msg[64]; // Текст последнего события для HUD (размер массива 64!)
 } ClientApp;
 
 // Функции сетевого модуля (net_client.c)
@@ -57,5 +71,8 @@ void net_shutdown(ClientApp *app);
 
 // Функции графического модуля (render_board.c)
 void render_tactical_board(ClientApp *app, uint32_t now_ms);
+
+// Функции отправки выстрела
+void net_send_shoot(ClientApp *app, uint32_t now_ms);
 
 #endif // IRONCORE_CLIENT_STATE_H

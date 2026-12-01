@@ -65,6 +65,42 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                             tc->condition_pct = c->condition_pct;
                             tc->last_seen_ms = now_ms;
                         }
+                    } else if (type == PACKET_COMBAT_EVENT && event.packet->dataLength == sizeof(PacketCombatEvent)) {
+                        PacketCombatEvent *ev = (PacketCombatEvent *)event.packet->data;
+                        app->has_impact_fx = true;
+                        app->last_impact_pos = ev->impact_pos;
+                        app->last_impact_ms = now_ms;
+
+                        const char *out_str = "HIT";
+                        if (ev->outcome == HIT_RICOCHET) out_str = "RICOCHET!";
+                        else if (ev->outcome == HIT_NON_PENETRATION) out_str = "NO PEN";
+                        else if (ev->outcome == HIT_HE_CONCUSSION) out_str = "HE CONCUSSION!";
+                        else if (ev->outcome == HIT_PENETRATION) out_str = "PENETRATION!";
+
+                        if (ev->target_id == app->my_id) {
+                            app->concussion_pct = (app->concussion_pct + ev->concussion_power > 100)
+                                                  ? 100 : (app->concussion_pct + ev->concussion_power);
+                            app->condition_pct = (app->condition_pct > ev->internal_damage)
+                                                 ? (app->condition_pct - ev->internal_damage) : 0;
+                            if (ev->target_destroyed) {
+                                app->is_destroyed = true;
+                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                         "YOU WERE DESTROYED BY P%u!", ev->shooter_id);
+                            } else {
+                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                         "HIT BY P%u: %s (Concussion: %u%%)", ev->shooter_id, out_str, app->concussion_pct);
+                            }
+                        } else if (ev->shooter_id == app->my_id) {
+                            if (ev->target_destroyed) {
+                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                         "TARGET P%u DESTROYED!", ev->target_id);
+                            } else if (ev->target_id == 255) {
+                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "HIT OBSTACLE / WALL");
+                            } else {
+                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                         "HIT P%u: %s", ev->target_id, out_str);
+                            }
+                        }
                     }
                 }
                 enet_packet_destroy(event.packet);
@@ -80,7 +116,6 @@ void net_update(ClientApp *app, uint32_t now_ms) {
         }
     }
 
-    // Отправка отчета о состоянии своего танка (30 Гц)
     if (app->connected && (now_ms - app->last_net_time >= (1000 / TICK_RATE))) {
         app->last_net_time = now_ms;
         app->client_tick++;
@@ -102,6 +137,18 @@ void net_update(ClientApp *app, uint32_t now_ms) {
         };
         enet_peer_send(app->peer, 1, enet_packet_create(&rep, sizeof(rep), ENET_PACKET_FLAG_UNSEQUENCED));
     }
+}
+
+void net_send_shoot(ClientApp *app, uint32_t now_ms) {
+    if (!app->connected || app->is_destroyed) return;
+
+    PacketShoot pkt = {
+        .type = PACKET_SHOOT,
+        .shell_type = app->selected_shell,
+        .aim_yaw = app->turret_yaw
+    };
+    enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
+    app->last_shot_ms = now_ms;
 }
 
 void net_shutdown(ClientApp *app) {
