@@ -8,6 +8,7 @@
 #include "../common/fixed_math.h"
 #include "../common/map_data.h"
 #include "../common/ballistics.h"
+#include "../common/crew_sim.h"
 
 #define SCREEN_W 1200
 #define SCREEN_H 800
@@ -54,7 +55,7 @@ typedef struct {
     uint8_t selected_shell;     // SHELL_AP или SHELL_HE
     uint32_t last_shot_ms;      // Время последнего выстрела (для перезарядки)
     uint8_t condition_pct;      // Исправность своего танка (0..100%)
-    uint8_t concussion_pct;     // Уровень контузии экипажа (0..100%)
+    TankCrewState crew;         // Уровень контузии экипажа (0..100%)
     bool is_destroyed;          // true, если танк уничтожен
 
     // Визуальный эффект последнего попадания на карте

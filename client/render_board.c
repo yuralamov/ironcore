@@ -93,21 +93,36 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     DrawLineEx(me_scr, barrel_end, 3.0f, BLACK);
 
     // Панель телеметрии (HUD)
-    DrawRectangle(10, 10, 420, 185, (Color){ 30, 35, 30, 215 });
-    DrawText(TextFormat("ID: %u | Team: %u | HP: %u%% | Concussion: %u%%",
-             app->my_id, app->my_team, app->condition_pct, app->concussion_pct), 20, 18, 16,
+    DrawRectangle(10, 10, 440, 235, (Color){ 30, 35, 30, 220 });
+    DrawText(TextFormat("ID: %u | Team: %u | Hull HP: %u%% | Concussion: %u%%",
+             app->my_id, app->my_team, app->condition_pct, app->crew.concussion_pct), 20, 18, 16,
              app->is_destroyed ? RED : RAYWHITE);
-    DrawText(TextFormat("Pos: (%d, %d) m | Speed: %d km/h",
-             app->pos.x / 1000, app->pos.y / 1000, (app->speed_mm_s * 36) / 10000), 20, 40, 16, LIGHTGRAY);
-    DrawText(TextFormat("Fuel: %u / 460 L | Engine [R]: %s",
-             app->fuel_ml / 1000, app->engine_running ? "ON" : "OFF"), 20, 62, 16, ORANGE);
-    DrawText(TextFormat("Shell [1/2]: %s | Reload: %s",
-             (app->selected_shell == SHELL_AP) ? "AP (76mm)" : "HE (76mm)",
-             (now_ms - app->last_shot_ms >= 3000) ? "READY" : "LOADING..."), 20, 84, 16, YELLOW);
+    DrawText(TextFormat("Pos: (%d, %d) m | Speed: %d km/h | Fuel: %u L",
+             app->pos.x / 1000, app->pos.y / 1000, (app->speed_mm_s * 36) / 10000, app->fuel_ml / 1000), 20, 40, 15, LIGHTGRAY);
+
+    // Статус 4 постов экипажа
+    DrawText(TextFormat("CREW EFF -> CMD:%u%% (Delay:%ums) | GUN:%u%% | LDR:%u%% | DRV:%u%%",
+             app->crew.posts[POST_COMMANDER].efficiency, crew_get_command_delay_ms(&app->crew),
+             app->crew.posts[POST_GUNNER].efficiency,
+             app->crew.posts[POST_LOADER].efficiency,
+             app->crew.posts[POST_DRIVER].efficiency), 20, 64, 14, GOLD);
+
+    // Прогресс полевого ремонта (если запущен на H)
+    if (app->crew.is_field_repairing) {
+        uint8_t pct = (app->crew.repair_target_ms > 0)
+                      ? (uint8_t)((app->crew.repair_progress_ms * 100) / app->crew.repair_target_ms) : 0;
+        DrawText(TextFormat("FIELD REPAIR / HEAL IN PROGRESS: %u%% (DO NOT MOVE!)", pct), 20, 88, 15, ORANGE);
+    } else {
+        DrawText(TextFormat("Shell [1/2]: %s | Hatch [E]: %s | Camo [C]: %s",
+                 (app->selected_shell == SHELL_AP) ? "AP" : "HE",
+                 app->commander_exposed ? "OPEN" : "CLOSED",
+                 app->camo_net ? "ON" : "OFF"), 20, 88, 15, YELLOW);
+    }
+
     DrawText(TextFormat("Last Event: %s",
-             (app->combat_status_msg[0] != '\0') ? app->combat_status_msg : "None"), 20, 108, 15, SKYBLUE);
-    DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire", 20, 136, 14, GREEN);
-    DrawText("1/2: AP/HE | E: Hatch | C: Camo | R: Engine", 20, 158, 14, GREEN);
+             (app->combat_status_msg[0] != '\0') ? app->combat_status_msg : "None"), 20, 114, 15, SKYBLUE);
+    DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire | H: Field Repair", 20, 144, 14, GREEN);
+    DrawText("1/2: AP/HE | E: Hatch | C: Camo | R: Engine", 20, 166, 14, GREEN);
 
     // Вспышка попадания / разрыва снаряда
     if (app->has_impact_fx && (now_ms - app->last_impact_ms < 1500)) {

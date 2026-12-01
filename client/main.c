@@ -14,6 +14,7 @@ int main(int argc, char **argv) {
     app.selected_shell = SHELL_AP;
     app.condition_pct = 100;
     map_init_default(&app.map);
+    crew_init_healthy(&app.crew);
 
     if (!net_init(&app, server_ip)) {
         return EXIT_FAILURE;

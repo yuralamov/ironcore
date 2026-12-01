@@ -78,17 +78,22 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         else if (ev->outcome == HIT_PENETRATION) out_str = "PENETRATION!";
 
                         if (ev->target_id == app->my_id) {
-                            app->concussion_pct = (app->concussion_pct + ev->concussion_power > 100)
-                                                  ? 100 : (app->concussion_pct + ev->concussion_power);
+                            uint8_t post_dmg = (ev->outcome == HIT_PENETRATION) ? ev->internal_damage : 0;
+                            crew_apply_hit(&app->crew, ev->hit_post, post_dmg, ev->concussion_power);
+
                             app->condition_pct = (app->condition_pct > ev->internal_damage)
                                                  ? (app->condition_pct - ev->internal_damage) : 0;
-                            if (ev->target_destroyed) {
+
+                            const char *post_names[4] = { "COMMANDER", "GUNNER", "LOADER", "DRIVER" };
+                            const char *p_str = (ev->hit_post < POST_COUNT) ? post_names[ev->hit_post] : "NONE";
+
+                            if (ev->target_destroyed || app->crew.posts[POST_COMMANDER].health == 0) {
                                 app->is_destroyed = true;
                                 snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                         "YOU WERE DESTROYED BY P%u!", ev->shooter_id);
+                                         "TANK LOST (CMD KILLED BY P%u)!", ev->shooter_id);
                             } else {
                                 snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                         "HIT BY P%u: %s (Concussion: %u%%)", ev->shooter_id, out_str, app->concussion_pct);
+                                         "HIT P%u: %s | Post: %s", ev->shooter_id, out_str, p_str);
                             }
                         } else if (ev->shooter_id == app->my_id) {
                             if (ev->target_destroyed) {
