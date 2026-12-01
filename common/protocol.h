@@ -22,6 +22,8 @@ typedef enum {
     PACKET_PING,          // Клиент -> Сервер: проверка связи / heartbeat
     PACKET_STATE_REPORT,  // Клиент -> Сервер: реперные координаты и состояние своего танка
     PACKET_INTEL_UPDATE   // Сервер -> Клиент: отфильтрованный список видимых целей и союзников на связи
+    PACKET_SHOOT,         // Клиент -> Сервер: выстрел из орудия
+    PACKET_COMBAT_EVENT   // Сервер -> Клиент: результат попадания (рикошет, пробитие, контузия)
 } PacketType;
 
 // Флаги состояния танка (битовая маска для экономии трафика)
@@ -85,6 +87,26 @@ typedef struct {
     uint8_t contact_count;// Количество видимых/на связи контактов (0 .. MAX_PLAYERS-1)
     IntelContact contacts[MAX_PLAYERS];
 } PacketIntelUpdate;
+
+// 5. Запрос на выстрел (Клиент -> Сервер, Reliable)
+typedef struct {
+    uint8_t type;         // PACKET_SHOOT
+    uint8_t shell_type;   // SHELL_AP / SHELL_HE
+    int32_t aim_yaw;      // Точное направление ствола в момент выстрела (0..4095)
+} PacketShoot;
+
+// 6. Боевое событие / попадание (Сервер -> Клиент, Reliable)
+typedef struct {
+    uint8_t type;            // PACKET_COMBAT_EVENT
+    uint8_t shooter_id;
+    uint8_t target_id;
+    uint8_t shell_type;      // SHELL_AP / SHELL_HE
+    uint8_t outcome;         // HitOutcome (рикошет, непробитие, контузия, пробитие)
+    Vec2i impact_pos;        // Координаты точки попадания / взрыва
+    uint8_t concussion_power;// Сила контузии (0..100)
+    uint8_t internal_damage; // Урон узлам (0..100)
+    bool target_destroyed;   // true, если командир убит или детонировал БК
+} PacketCombatEvent;
 
 #pragma pack(pop)
 
