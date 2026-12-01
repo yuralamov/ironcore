@@ -6,6 +6,7 @@
 #include <enet/enet.h>
 #include "../common/protocol.h"
 #include "../common/fixed_math.h"
+#include "../common/map_data.h"
 
 #define SCREEN_W 1200
 #define SCREEN_H 800
@@ -45,6 +46,7 @@ typedef struct {
     uint32_t fuel_ml;
 
     // Тактическая память (видимые цели + призраки)
+    BattleMap map;
     TrackedContact tracked[MAX_PLAYERS];
 } ClientApp;
 

@@ -47,8 +47,16 @@ static void update_local_physics(ClientApp *app, float dt) {
     }
 
     int32_t step_mm = (int32_t)((float)app->speed_mm_s * dt);
-    app->pos.x += (step_mm * fixed_cos(app->hull_yaw)) >> TRIG_SHIFT;
-    app->pos.y += (step_mm * fixed_sin(app->hull_yaw)) >> TRIG_SHIFT;
+    Vec2i next_pos = {
+        .x = app->pos.x + ((step_mm * fixed_cos(app->hull_yaw)) >> TRIG_SHIFT),
+        .y = app->pos.y + ((step_mm * fixed_sin(app->hull_yaw)) >> TRIG_SHIFT)
+    };
+
+    if (!map_check_collision(&app->map, next_pos, 3000)) {
+        app->pos = next_pos;
+    } else {
+        app->speed_mm_s = 0; // Уперлись в здание или границу карты
+    }
 }
 
 int main(int argc, char **argv) {
@@ -57,6 +65,7 @@ int main(int argc, char **argv) {
     int32_t start_y_m = (argc > 3) ? atoi(argv[3]) : 0;
 
     ClientApp app = {0};
+    map_init_default(&app.map);
     app.pos = (Vec2i){ start_x_m * METER_MM, start_y_m * METER_MM };
     app.engine_running = true;
     app.fuel_ml = 460000;

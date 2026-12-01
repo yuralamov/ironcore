@@ -30,6 +30,25 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
 
     Vector2 me_scr = world_to_screen(app->pos);
 
+    // Отрисовка лесных массивов (зоны маскировки)
+    for (uint8_t i = 0; i < app->map.cover_count; i++) {
+        CoverZone *cz = &app->map.covers[i];
+        Vector2 c_scr = world_to_screen(cz->center);
+        float r_px = ((float)cz->radius_mm / METER_MM) * PIXELS_PER_METER;
+        DrawCircleV(c_scr, r_px, (Color){ 80, 140, 70, 65 });
+        DrawCircleLines((int)c_scr.x, (int)c_scr.y, r_px, (Color){ 60, 110, 50, 140 });
+    }
+
+    // Отрисовка зданий и жестких укрытий (перекрывают обзор и движение)
+    for (uint8_t i = 0; i < app->map.obstacle_count; i++) {
+        ObstacleBox *ob = &app->map.obstacles[i];
+        Vector2 top_left = world_to_screen((Vec2i){ ob->min_x, ob->max_y });
+        int w = (int)(((float)(ob->max_x - ob->min_x) / METER_MM) * PIXELS_PER_METER);
+        int h = (int)(((float)(ob->max_y - ob->min_y) / METER_MM) * PIXELS_PER_METER);
+        DrawRectangle((int)top_left.x, (int)top_left.y, w, h, (Color){ 65, 65, 70, 230 });
+        DrawRectangleLines((int)top_left.x, (int)top_left.y, w, h, BLACK);
+    }
+
     // Круг дальности радиосвязи (800 м)
     DrawCircleLines((int)me_scr.x, (int)me_scr.y, 800.0f * PIXELS_PER_METER, (Color){ 40, 100, 180, 90 });
 
@@ -78,7 +97,11 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     DrawText(TextFormat("ID: %u | Team: %u | Net: %s", app->my_id, app->my_team, app->connected ? "ONLINE" : "OFFLINE"), 20, 18, 16, RAYWHITE);
     DrawText(TextFormat("Pos: (%d, %d) m | Speed: %d km/h", app->pos.x / 1000, app->pos.y / 1000, (app->speed_mm_s * 36) / 10000), 20, 40, 16, LIGHTGRAY);
     DrawText(TextFormat("Fuel: %u / 460 L | Engine [R]: %s", app->fuel_ml / 1000, app->engine_running ? "ON" : "OFF"), 20, 62, 16, ORANGE);
-    DrawText(TextFormat("Commander [E]: %s | Camo [C]: %s", app->commander_exposed ? "EXPOSED" : "HATCHED", app->camo_net ? "ACTIVE" : "OFF"), 20, 84, 16, SKYBLUE);
+    uint8_t forest_camo = map_get_cover_bonus(&app->map, app->pos);
+    DrawText(TextFormat("Hatch [E]: %s | Camo [C]: %s | Forest: +%u%%",
+             app->commander_exposed ? "OPEN" : "CLOSED",
+             app->camo_net ? "NET" : "OFF",
+             forest_camo), 20, 84, 16, SKYBLUE);
     DrawText("WASD: Drive | Arrows: Turret | E: Hatch | C: Camo", 20, 112, 14, GREEN);
 
     EndDrawing();

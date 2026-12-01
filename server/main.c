@@ -33,18 +33,28 @@ typedef struct {
 } ServerPlayer;
 
 static ServerPlayer players[MAX_PLAYERS];
+static BattleMap world_map;
 
 static uint32_t calc_vision_range(const ServerPlayer *obs, const ServerPlayer *target) {
     uint32_t range = obs->base_vision_mm;
     if (obs->state_flags & STATE_FLAG_COMMANDER_EXPOSED) {
         range = (range * 175) / 100;
     }
+
+    // Масксеть
     if ((target->state_flags & STATE_FLAG_CAMO_NET_ACTIVE) &&
         !(target->state_flags & STATE_FLAG_ENGINE_RUNNING)) {
         range /= 2;
     } else if (target->state_flags & STATE_FLAG_CAMO_NET_ACTIVE) {
         range = (range * 75) / 100;
     }
+
+    // Маскировка от лесных массивов и кустарников на карте
+    uint8_t cover_bonus = map_get_cover_bonus(&world_map, target->pos);
+    if (cover_bonus > 0 && cover_bonus < 95) {
+        range = (range * (100 - cover_bonus)) / 100;
+    }
+
     return range;
 }
 
@@ -63,9 +73,10 @@ static void broadcast_intel_updates(uint32_t current_tick) {
                       ? deg_to_angle(60) : deg_to_angle(30);
 
         for (int j = 0; j < MAX_PLAYERS; j++) {
-            if (!players[j].is_connected || !players[j].has_reported) continue;
+            if (i == j || !players[j].is_connected || !players[j].has_reported) continue;
             uint32_t eff_range = calc_vision_range(&players[i], &players[j]);
-            if (is_in_vision_cone(players[i].pos, players[i].turret_yaw, fov, eff_range, players[j].pos)) {
+            if (is_in_vision_cone(players[i].pos, players[i].turret_yaw, fov, eff_range, players[j].pos) &&
+                map_has_line_of_sight(&world_map, players[i].pos, players[j].pos)) {
                 direct_sight[i][j] = true;
             }
         }
@@ -124,6 +135,7 @@ static void broadcast_intel_updates(uint32_t current_tick) {
 int main(void) {
     signal(SIGINT, handle_sigint);
     memset(players, 0, sizeof(players));
+    map_init_default(&world_map);
 
     if (enet_initialize() != 0) return EXIT_FAILURE;
 
