@@ -6,6 +6,7 @@
 #include <enet/enet.h>
 #include "../common/protocol.h"
 #include "../common/fixed_math.h"
+#include "../common/map_data.h"
 
 static volatile bool is_running = true;
 
