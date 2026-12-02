@@ -1,0 +1,4 @@
+# id,code_name,base_mass_kg,max_payload_kg,engine_hp,generator_w,max_speed_kmh,fuel_l,front_mm,side_mm,rear_mm,quality_pct,vision_m,radio_m,repair_complexity,base_cost
+1,T-34-76_1941,26500,1800,500,1000,53,460,45,45,40,95,400,800,100,1000
+2,T-34-85_1944,32000,2200,500,1500,55,545,45,45,40,98,480,1200,115,1800
+3,PzKpfw_VI_Tiger,57000,2500,700,2000,38,540,100,80,80,100,520,1500,320,3500

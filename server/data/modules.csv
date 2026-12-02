@@ -1,0 +1,7 @@
+# id,category,name,mass_delta_kg,power_delta_w,payload_bonus_kg,engine_hp_bonus,armor_front_bonus,vision_bonus_m,radio_bonus_m,cost
+1,2,V-2_Boosted_Engine,120,0,0,100,0,0,0,450
+2,3,Reinforced_Torsion_Bars,350,0,2500,0,0,0,0,400
+3,6,Kontakt-1_ERA_Kit,1450,0,0,0,120,0,0,900
+4,4,Thermal_Imager_Gen2,45,450,0,0,0,450,0,1100
+5,5,SatCom_Terminal,35,600,0,0,0,0,3500,1200
+6,7,Auxiliary_Power_Unit_APU,180,-1500,0,0,0,0,0,500

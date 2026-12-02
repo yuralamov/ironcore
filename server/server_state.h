@@ -9,6 +9,7 @@
 #include "../common/map_data.h"
 #include "../common/ballistics.h"
 #include "../common/crew_sim.h"
+#include "../common/catalog.h"
 
 #define MAX_PROJECTILES 64
 #define TANK_RADIUS_MM 3000
@@ -31,6 +32,7 @@ typedef struct {
     HullArmor armor;
     uint32_t base_vision_mm;
     uint32_t radio_range_mm;
+    AssembledTankStats tank_stats;
 } ServerPlayer;
 
 typedef struct {
@@ -50,6 +52,7 @@ typedef struct {
     BattleMap world_map;
     uint32_t battle_seed;
     uint32_t current_tick;
+    GameCatalog catalog;
 } ServerWorld;
 
 // Модуль разведки и связи (intel_broker.c)
@@ -58,5 +61,9 @@ void intel_broadcast_updates(ServerWorld *world);
 // Модуль баллистики и боя (combat_sim.c)
 void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t shell_type, int32_t aim_yaw);
 void combat_update_projectiles(ServerWorld *world);
+
+// Объявления загрузчиков (../common/catalog.h)
+bool data_load_chassis(GameCatalog *cat, const char *filepath);
+bool data_load_modules(GameCatalog *cat, const char *filepath);
 
 #endif // IRONCORE_SERVER_STATE_H

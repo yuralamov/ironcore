@@ -18,6 +18,9 @@ int main(void) {
     ServerWorld world = {0};
     world.battle_seed = 0x5A17C0DE;
     map_init_default(&world.world_map);
+    
+    data_load_chassis(&world.catalog, "server/data/chassis.csv");
+    data_load_modules(&world.catalog, "server/data/modules.csv");
 
     if (enet_initialize() != 0) return EXIT_FAILURE;
 
@@ -56,6 +59,12 @@ int main(void) {
                     p->armor = (HullArmor){ .front_mm = 45, .side_mm = 45, .rear_mm = 40, .quality_pct = 95 };
                     p->base_vision_mm = 400 * METER_MM;
                     p->radio_range_mm = 800 * METER_MM;
+                    
+                    uint16_t default_mods[1] = {0};
+                    p->tank_stats = catalog_assemble_vehicle(&world.catalog, 1, default_mods, 0);
+                    p->armor = p->tank_stats.final_armor;
+                    p->base_vision_mm = p->tank_stats.vision_range_mm;
+                    p->radio_range_mm = p->tank_stats.radio_range_mm;
 
                     printf("[SERVER] Client %s:%u -> ID: %u, Team: %u\n", ip_str, event.peer->address.port, id, team);
 
