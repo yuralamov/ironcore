@@ -59,12 +59,20 @@ int main(void) {
     data_load_chassis(&world.catalog, "server/data/chassis.csv");
     data_load_modules(&world.catalog, "server/data/modules.csv");
 
-    if (enet_initialize() != 0) return EXIT_FAILURE;
+    if (!db_connect(DB_DRIVER_SQLITE, "server/data/ironcore.db")) {
+        return EXIT_FAILURE;
+    }
+
+    if (enet_initialize() != 0) {
+        db_disconnect();
+        return EXIT_FAILURE;
+    }
 
     ENetAddress address = { .host = ENET_HOST_ANY, .port = SERVER_PORT };
     ENetHost *server = enet_host_create(&address, MAX_PLAYERS, 2, 0, 0);
     if (!server) {
         enet_deinitialize();
+        db_disconnect();
         return EXIT_FAILURE;
     }
 
@@ -81,6 +89,7 @@ int main(void) {
                     uint8_t id = (uint8_t)event.peer->incomingPeerID;
                     char ip_str[32] = "unknown";
                     enet_address_get_host_ip(&event.peer->address, ip_str, sizeof(ip_str));
+
                     int alpha_cnt = 0, bravo_cnt = 0;
                     for (int i = 0; i < MAX_PLAYERS; i++) {
                         if (world.players[i].is_connected) {
@@ -89,18 +98,26 @@ int main(void) {
                         }
                     }
                     uint8_t team = (alpha_cnt <= bravo_cnt) ? TEAM_ALPHA : TEAM_BRAVO;
+
                     ServerPlayer *p = &world.players[id];
                     memset(p, 0, sizeof(ServerPlayer));
                     p->is_connected = true;
                     p->peer = event.peer;
                     p->player_id = id;
                     p->team_id = team;
-                    p->condition_pct = 100;
                     crew_init_healthy(&p->crew);
 
-                    uint16_t empty_mods[MAX_EQUIPPED_MODS] = {0};
-                    apply_vehicle_config(&world, p, 1, empty_mods, 0);
-                    printf("[SERVER] Client %s:%u -> ID: %u, Team: %u\n", ip_str, event.peer->address.port, id, team);
+                    // Загружаем профиль игрока из БД (с учетом офлайн-ремонта/лечения)
+                    char callsign[32];
+                    snprintf(callsign, sizeof(callsign), "Commander_%u", id);
+                    db_load_or_create_player(callsign, &p->db_profile);
+                    p->condition_pct = p->db_profile.vehicle_condition;
+
+                    apply_vehicle_config(&world, p, p->db_profile.active_chassis_id,
+                                         p->db_profile.equipped_mods, MAX_EQUIPPED_MODS);
+                    printf("[SERVER] Client %s:%u -> ID:%u, Team:%u | Profile '%s' (Bank: %u pts, Cond: %u%%)\n",
+                           ip_str, event.peer->address.port, id, team,
+                           p->db_profile.callsign, p->db_profile.score_balance, p->condition_pct);
                     send_welcome_with_stats(&world, p);
                     break;
                 }
@@ -128,30 +145,41 @@ int main(void) {
                             PacketAssistRepair *ar = (PacketAssistRepair *)event.packet->data;
                             combat_handle_assist_repair(&world, id, ar->ally_id);
                         }
-                        enet_packet_destroy(event.packet);
-                        break;
                     }
-                    case ENET_EVENT_TYPE_DISCONNECT: {
-                        uint8_t id = (uint8_t)event.peer->incomingPeerID;
-                        printf("[SERVER] Client ID %u disconnected.\n", id);
-                        memset(&world.players[id], 0, sizeof(ServerPlayer));
-                        break;
-                    }
-                    default: break;
+                    enet_packet_destroy(event.packet);
+                    break;
                 }
-            }
-
-            uint32_t now = enet_time_get();
-            if (now - last_tick_time >= tick_ms) {
-                last_tick_time += tick_ms;
-                world.current_tick++;
-                combat_update_projectiles(&world);
-                intel_broadcast_updates(&world);
+                case ENET_EVENT_TYPE_DISCONNECT: {
+                    uint8_t id = (uint8_t)event.peer->incomingPeerID;
+                    ServerPlayer *p = &world.players[id];
+                    if (p->is_connected) {
+                        // Фиксируем заработанные очки и текущее состояние машины в БД при выходе
+                        p->db_profile.score_balance += p->session_score;
+                        p->db_profile.crew_xp += p->session_score / 2;
+                        p->db_profile.vehicle_condition = p->condition_pct;
+                        db_save_player_progress(&p->db_profile);
+                        printf("[SERVER] Client ID %u disconnected. Saved Bank: %u pts, Cond: %u%%\n",
+                               id, p->db_profile.score_balance, p->db_profile.vehicle_condition);
+                    }
+                    memset(p, 0, sizeof(ServerPlayer));
+                    break;
+                }
+                default: break;
             }
         }
+
+        uint32_t now = enet_time_get();
+        if (now - last_tick_time >= tick_ms) {
+            last_tick_time += tick_ms;
+            world.current_tick++;
+            combat_update_projectiles(&world);
+            intel_broadcast_updates(&world);
+        }
     }
+
     printf("\n[SERVER] Shutting down...\n");
     enet_host_destroy(server);
     enet_deinitialize();
+    db_disconnect();
     return EXIT_SUCCESS;
 }

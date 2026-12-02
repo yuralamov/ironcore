@@ -10,6 +10,7 @@
 #include "../common/ballistics.h"
 #include "../common/crew_sim.h"
 #include "../common/catalog.h"
+#include "db_interface.h"
 
 #define MAX_PROJECTILES 64
 #define TANK_RADIUS_MM 3000
@@ -34,6 +35,7 @@ typedef struct {
     uint32_t radio_range_mm;
     AssembledTankStats tank_stats;
     uint32_t session_score;
+    PlayerDbRecord db_profile;
 } ServerPlayer;
 
 typedef struct {
