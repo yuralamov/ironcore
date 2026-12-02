@@ -105,10 +105,12 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     DrawText(TextFormat("ID: %u | Team: %u | Hull HP: %u%% | Concussion: %u%%",
              app->my_id, app->my_team, app->condition_pct, app->crew.concussion_pct), 20, 18, 16,
              app->is_destroyed ? RED : RAYWHITE);
-    DrawText(TextFormat("Pos: (%d,%d)m | Spd: %d/%d km/h | Fuel: %u/%u L",
-             app->pos.x / 1000, app->pos.y / 1000,
+    int32_t alt_m = map_get_elevation_mm(&app->map, app->pos) / METER_MM;
+    DrawText(TextFormat("Pos:(%d,%d)m Alt:+%dm | Spd:%d/%d | Fuel:%u/%uL%s",
+             app->pos.x / 1000, app->pos.y / 1000, alt_m,
              (app->speed_mm_s * 36) / 10000, (app->max_speed_mm_s * 36) / 10000,
-             app->fuel_ml / 1000, app->max_fuel_l), 20, 40, 15, LIGHTGRAY);
+             app->fuel_ml / 1000, app->max_fuel_l,
+             app->fuel_leaking ? " [LEAK!]" : ""), 20, 40, 14, LIGHTGRAY);
     DrawText(TextFormat("CREW -> CMD:%u%% (%ums) | GUN:%u%% | LDR:%u%% | DRV:%u%%",
              app->crew.posts[POST_COMMANDER].efficiency, crew_get_command_delay_ms(&app->crew),
              app->crew.posts[POST_GUNNER].efficiency,

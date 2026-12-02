@@ -9,6 +9,7 @@
 #include "../common/map_data.h"
 #include "../common/ballistics.h"
 #include "../common/crew_sim.h"
+#include "../common/physics_collision.h"
 
 #define SCREEN_W 1200
 #define SCREEN_H 800
@@ -57,6 +58,8 @@ typedef struct {
     uint8_t condition_pct;      // Исправность своего танка (0..100%)
     TankCrewState crew;         // Уровень контузии экипажа (0..100%)
     bool is_destroyed;          // true, если танк уничтожен
+    bool engine_damaged; // Критическое повреждение двигателя/трансмиссии
+    bool fuel_leaking;   // Пробит топливный бак (утечка топлива)
 
     // Визуальный эффект последнего попадания на карте
     bool has_impact_fx;

@@ -35,16 +35,18 @@ void net_update(ClientApp *app, uint32_t now_ms) {
     ENetEvent event;
     while (enet_host_service(app->host, &event, 0) > 0) {
         switch (event.type) {
-            case ENET_EVENT_TYPE_CONNECT:
+            case ENET_EVENT_TYPE_CONNECT: {
                 app->connected = true;
+                printf("[NET] Connected to server!\n");
+
                 PacketJoinConfig cfg = {
                     .type = PACKET_JOIN_CONFIG,
                     .chassis_id = app->req_chassis_id
                 };
                 memcpy(cfg.installed_mods, app->req_mods, sizeof(cfg.installed_mods));
                 enet_peer_send(app->peer, 0, enet_packet_create(&cfg, sizeof(cfg), ENET_PACKET_FLAG_RELIABLE));
-                printf("[NET] Connected to server!\n");
                 break;
+            }
 
             case ENET_EVENT_TYPE_RECEIVE:
                 if (event.packet->dataLength >= 1) {
@@ -93,22 +95,39 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         else if (ev->outcome == HIT_PENETRATION) out_str = "PENETRATION!";
 
                         if (ev->target_id == app->my_id) {
-                            uint8_t post_dmg = (ev->outcome == HIT_PENETRATION) ? ev->internal_damage : 0;
-                            crew_apply_hit(&app->crew, ev->hit_post, post_dmg, ev->concussion_power);
-
-                            app->condition_pct = (app->condition_pct > ev->internal_damage)
-                                                 ? (app->condition_pct - ev->internal_damage) : 0;
-
-                            const char *post_names[4] = { "COMMANDER", "GUNNER", "LOADER", "DRIVER" };
-                            const char *p_str = (ev->hit_post < POST_COUNT) ? post_names[ev->hit_post] : "NONE";
-
-                            if (ev->target_destroyed || app->crew.posts[POST_COMMANDER].health == 0) {
+                            if (ev->combat_flags & COMBAT_FLAG_AMMO_RACK) {
+                                app->condition_pct = 0;
+                                app->crew.posts[POST_COMMANDER].health = 0;
                                 app->is_destroyed = true;
                                 snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                         "TANK LOST (CMD KILLED BY P%u)!", ev->shooter_id);
+                                         "AMMO RACK DETONATED BY P%u!", ev->shooter_id);
                             } else {
-                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                         "HIT P%u: %s | Post: %s", ev->shooter_id, out_str, p_str);
+                                if (ev->combat_flags & COMBAT_FLAG_ENGINE_HIT) app->engine_damaged = true;
+                                if (ev->combat_flags & COMBAT_FLAG_FUEL_LEAK)  app->fuel_leaking = true;
+
+                                uint8_t post_dmg = (ev->outcome == HIT_PENETRATION || (ev->combat_flags & COMBAT_FLAG_RAMMING))
+                                                   ? ev->internal_damage : 0;
+                                crew_apply_hit(&app->crew, ev->hit_post, post_dmg, ev->concussion_power);
+
+                                app->condition_pct = (app->condition_pct > ev->internal_damage)
+                                                     ? (app->condition_pct - ev->internal_damage) : 0;
+
+                                const char *post_names[4] = { "CMD", "GUNNER", "LOADER", "DRIVER" };
+                                const char *p_str = (ev->hit_post < POST_COUNT) ? post_names[ev->hit_post] : "NONE";
+
+                                if (ev->target_destroyed || app->crew.posts[POST_COMMANDER].health == 0) {
+                                    app->is_destroyed = true;
+                                    snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                             "TANK DESTROYED BY P%u!", ev->shooter_id);
+                                } else if (ev->combat_flags & COMBAT_FLAG_RAMMING) {
+                                    snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                             "RAMMED BY P%u! Dmg:%u%% Post:%s", ev->shooter_id, ev->internal_damage, p_str);
+                                } else {
+                                    snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                             "HIT P%u: %s | Post:%s%s%s", ev->shooter_id, out_str, p_str,
+                                             app->engine_damaged ? " [ENG!]" : "",
+                                             app->fuel_leaking ? " [LEAK!]" : "");
+                                }
                             }
                         } else if (ev->shooter_id == app->my_id) {
                             if (ev->target_destroyed) {
@@ -116,6 +135,9 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                                          "TARGET P%u DESTROYED!", ev->target_id);
                             } else if (ev->target_id == 255) {
                                 snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "HIT OBSTACLE / WALL");
+                            } else if (ev->combat_flags & COMBAT_FLAG_RAMMING) {
+                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                         "RAMMED P%u (Dmg:%u%%)", ev->target_id, ev->internal_damage);
                             } else {
                                 snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
                                          "HIT P%u: %s", ev->target_id, out_str);

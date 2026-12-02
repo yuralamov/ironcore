@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
 #include <raylib.h>
@@ -9,7 +10,7 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         return;
     }
 
-    // 1. Постепенный выход из фугасной контузии (~5% в секунду)
+    // 1. Постепенный выход из контузии (~5% в секунду)
     static float recovery_accum = 0.0f;
     if (app->crew.concussion_pct > 0) {
         recovery_accum += 5.0f * dt;
@@ -21,17 +22,21 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         }
     }
 
-    // Коэффициенты эффективности каждого поста (0.0 .. 1.0)
+    // Утечка топлива при пробитии бака (теряется до устранения на полевом ремонте H)
+    if (app->fuel_leaking && app->fuel_ml > 0) {
+        uint32_t leak = (uint32_t)(250.0f * dt); // ~250 мл/сек
+        app->fuel_ml = (app->fuel_ml > leak) ? (app->fuel_ml - leak) : 0;
+    }
+
     float cmd_eff    = app->crew.posts[POST_COMMANDER].efficiency / 100.0f;
     float gunner_eff = app->crew.posts[POST_GUNNER].efficiency / 100.0f;
     float loader_eff = app->crew.posts[POST_LOADER].efficiency / 100.0f;
     float driver_eff = app->crew.posts[POST_DRIVER].efficiency / 100.0f;
 
-    // 2. Полевой ремонт и перевязка (клавиша H, ТОЛЬКО при полной остановке!)
+    // 2. Полевой ремонт и перевязка (клавиша H, ТОЛЬКО при полной остановке)
     if (IsKeyPressed(KEY_H) && app->speed_mm_s == 0 && !app->crew.is_field_repairing) {
         app->crew.is_field_repairing = true;
         app->crew.repair_progress_ms = 0;
-        // Базовое время 6000 мс, замедляется при ранении мехвода/командира
         float repair_speed = (driver_eff * 0.7f + cmd_eff * 0.3f);
         if (repair_speed < 0.25f) repair_speed = 0.25f;
         app->crew.repair_target_ms = (uint16_t)(6000.0f / repair_speed);
@@ -39,15 +44,15 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
 
     if (app->crew.is_field_repairing) {
         if (app->speed_mm_s != 0) {
-            // Тронулись с места -> полевой ремонт прерван
             app->crew.is_field_repairing = false;
             app->crew.repair_progress_ms = 0;
         } else {
             app->crew.repair_progress_ms += (uint16_t)(dt * 1000.0f);
             if (app->crew.repair_progress_ms >= app->crew.repair_target_ms) {
-                // Ремонт завершен: восстанавливаем узлы (+35%) и подлечиваем посты (+30 HP)
                 app->crew.is_field_repairing = false;
                 app->crew.repair_progress_ms = 0;
+                app->engine_damaged = false;
+                app->fuel_leaking = false;
                 app->condition_pct = (app->condition_pct + 35 > 100) ? 100 : (app->condition_pct + 35);
                 for (int i = 0; i < POST_COUNT; i++) {
                     if (app->crew.posts[i].health > 0) {
@@ -57,11 +62,11 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
                 }
                 crew_recalculate_efficiency(&app->crew);
             }
-            return; // Пока идет ремонт, танк обездвижен и не стреляет
+            return;
         }
     }
 
-    // 3. Команды игрока (при контузии командира вводится задержка исполнения приказов)
+    // 3. Команды игрока с учетом задержки контуженного командира
     uint32_t cmd_delay = crew_get_command_delay_ms(&app->crew);
     static uint32_t pending_shoot_time = 0;
 
@@ -71,7 +76,6 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     if (IsKeyPressed(KEY_R))   app->engine_running = !app->engine_running;
     if (IsKeyPressed(KEY_C) && app->speed_mm_s == 0) app->camo_net = !app->camo_net;
 
-    // Перезарядка зависит от Заряжающего и Командира
     float reload_factor = (loader_eff * 0.8f + cmd_eff * 0.2f);
     if (reload_factor < 0.25f) reload_factor = 0.25f;
     uint32_t reload_ms = (uint32_t)(3000.0f / reload_factor);
@@ -80,7 +84,7 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         if (cmd_delay == 0) {
             net_send_shoot(app, now_ms);
         } else {
-            pending_shoot_time = now_ms + cmd_delay; // Отложенный приказ из-за контузии командира!
+            pending_shoot_time = now_ms + cmd_delay;
         }
     }
     if (pending_shoot_time > 0 && now_ms >= pending_shoot_time) {
@@ -88,14 +92,17 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         net_send_shoot(app, now_ms);
     }
 
-    // 4. Наведение башни (зависит от Наводчика)
+    // 4. Поворот башни
     int32_t turret_turn = (int32_t)(900.0f * gunner_eff * dt);
     if (IsKeyDown(KEY_LEFT))  app->turret_yaw = angle_norm(app->turret_yaw + turret_turn);
     if (IsKeyDown(KEY_RIGHT)) app->turret_yaw = angle_norm(app->turret_yaw - turret_turn);
 
-    // 5. Движение корпуса (зависит от Мехвода и исправности узлов)
+    // 5. Движение корпуса с учетом уклона холмов, леса и повреждений двигателя
     if (app->engine_running && app->fuel_ml > 0) {
-        float mob_factor = driver_eff * (0.4f + 0.6f * (app->condition_pct / 100.0f));
+        float terrain_factor = map_get_mobility_factor_pct(&app->map, app->pos, app->hull_yaw, app->speed_mm_s) / 100.0f;
+        float eng_factor = app->engine_damaged ? 0.5f : 1.0f;
+        float mob_factor = driver_eff * eng_factor * terrain_factor * (0.4f + 0.6f * (app->condition_pct / 100.0f));
+
         int32_t hull_turn = (int32_t)(600.0f * mob_factor * dt);
         if (IsKeyDown(KEY_A)) {
             app->hull_yaw = angle_norm(app->hull_yaw + hull_turn);
@@ -120,7 +127,9 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
             if (abs(app->speed_mm_s) < 100) app->speed_mm_s = 0;
         }
 
-        uint32_t burn = (uint32_t)((5.0f + (fabsf((float)app->speed_mm_s) / 1000.0f) * 3.0f) * dt);
+        // Расход топлива растет в гору и в лесу
+        float load_mult = (terrain_factor < 1.0f) ? (2.0f - terrain_factor) : 1.0f;
+        uint32_t burn = (uint32_t)((5.0f + (fabsf((float)app->speed_mm_s) / 1000.0f) * 3.0f * load_mult) * dt);
         app->fuel_ml = (app->fuel_ml > burn) ? (app->fuel_ml - burn) : 0;
     } else {
         app->speed_mm_s = 0;
@@ -135,6 +144,15 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     if (!map_check_collision(&app->map, next_pos, 3000)) {
         app->pos = next_pos;
     } else {
+        // Столкновение со стеной / препятствием на высокой скорости!
+        uint8_t wall_dmg = 0, wall_conc = 0;
+        physics_resolve_wall_crash(app->speed_mm_s, &wall_dmg, &wall_conc);
+        if (wall_dmg > 0) {
+            app->condition_pct = (app->condition_pct > wall_dmg) ? (app->condition_pct - wall_dmg) : 0;
+            crew_apply_hit(&app->crew, POST_DRIVER, wall_dmg / 2, wall_conc);
+            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                     "WALL CRASH! Hull Dmg: -%u%% | Driver Hurt", wall_dmg);
+        }
         app->speed_mm_s = 0;
     }
 }
