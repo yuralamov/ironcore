@@ -219,17 +219,17 @@ void combat_update_projectiles(ServerWorld *world) {
 }
 
 void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t ally_id) {
-    bool needs_help = (ally->condition_pct < 100);
-    for (int i = 0; i < POST_COUNT; i++) {
-        if (ally->crew.posts[i].health < 100) needs_help = true;
-    }
-    if (!needs_help) return;
-
     if (helper_id >= MAX_PLAYERS || ally_id >= MAX_PLAYERS || helper_id == ally_id) return;
     ServerPlayer *helper = &world->players[helper_id];
     ServerPlayer *ally = &world->players[ally_id];
     if (!helper->is_connected || !ally->is_connected) return;
     if (helper->team_id != ally->team_id || ally->crew.posts[POST_COMMANDER].health == 0) return;
+
+    bool needs_help = (ally->condition_pct < 100);
+    for (int i = 0; i < POST_COUNT; i++) {
+        if (ally->crew.posts[i].health < 100) needs_help = true;
+    }
+    if (!needs_help) return;
 
     // Проверка дистанции (не дальше 15 метров = 15000 мм)
     if (vec2i_dist_sq(helper->pos, ally->pos) <= (uint64_t)15000 * 15000) {
