@@ -18,7 +18,8 @@ typedef enum {
 
 // Типы сетевых пакетов
 typedef enum {
-    PACKET_WELCOME = 1,   // Сервер -> Клиент: подтверждение входа, ID и команда
+    PACKET_WELCOME = 1,   // Сервер -> Клиент: подтверждение входа и собранные ТТХ машины
+    PACKET_JOIN_CONFIG,   // Клиент -> Сервер: выбор шасси и модулей при входе (до внедрения БД)
     PACKET_PING,          // Клиент -> Сервер: проверка связи / heartbeat
     PACKET_STATE_REPORT,  // Клиент -> Сервер: реперные координаты и состояние своего танка
     PACKET_INTEL_UPDATE,  // Сервер -> Клиент: отфильтрованный список видимых целей и союзников на связи
@@ -33,14 +34,27 @@ typedef enum {
 
 #pragma pack(push, 1)
 
-// 1. Приветствие от сервера при входе
+// 1. Приветствие от сервера + итоговые расчетные ТТХ машины игрока
 typedef struct {
     uint8_t type;         // PACKET_WELCOME
     uint8_t player_id;    // Выданный сервером слот (0 .. MAX_PLAYERS-1)
     uint8_t team_id;      // Назначенная команда (TEAM_ALPHA / TEAM_BRAVO)
     uint32_t server_tick; // Текущий тик сервера
     uint32_t battle_seed; // Единый сид для детерминированного ГПСЧ боя
+    int32_t max_speed_mm_s;   // Реальная макс. скорость с учетом массы и двигателя
+    uint32_t vision_range_mm; // Реальная дальность обзора (с учетом оптики и генератора)
+    uint32_t radio_range_mm;  // Реальная дальность связи
+    uint16_t fuel_capacity_l; // Емкость баков (литры)
+    uint32_t total_value;     // Полная стоимость машины (для расчета награды)
+    uint8_t warn_flags;       // Бит 0: перегруз подвески, Бит 1: нехватка энергии генератора
 } PacketWelcome;
+
+// 1.5. Запрос конфигурации машины при входе (Клиент -> Сервер, Reliable)
+typedef struct {
+    uint8_t type;                              // PACKET_JOIN_CONFIG
+    uint16_t chassis_id;                       // ID шасси из chassis.csv
+    uint16_t installed_mods[MAX_EQUIPPED_MODS]; // ID модулей из modules.csv (0 = пусто)
+} PacketJoinConfig;
 
 // 2. Пинг (heartbeat)
 typedef struct {

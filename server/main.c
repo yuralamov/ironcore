@@ -12,13 +12,50 @@ void handle_sigint(int sig) {
     is_running = false;
 }
 
+static void send_welcome_with_stats(ServerWorld *world, ServerPlayer *p) {
+    uint8_t warn = 0;
+    if (p->tank_stats.is_overweight)  warn |= (1 << 0);
+    if (p->tank_stats.net_power_w < 0) warn |= (1 << 1);
+
+    PacketWelcome pkt = {
+        .type = PACKET_WELCOME,
+        .player_id = p->player_id,
+        .team_id = p->team_id,
+        .server_tick = world->current_tick,
+        .battle_seed = world->battle_seed,
+        .max_speed_mm_s = p->tank_stats.max_speed_mm_s,
+        .vision_range_mm = p->tank_stats.vision_range_mm,
+        .radio_range_mm = p->tank_stats.radio_range_mm,
+        .fuel_capacity_l = p->max_fuel_liters,
+        .total_value = p->tank_stats.total_value,
+        .warn_flags = warn
+    };
+    enet_peer_send(p->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
+}
+
+static void apply_vehicle_config(ServerWorld *world, ServerPlayer *p, uint16_t chassis_id, const uint16_t *mods, uint8_t mod_cnt) {
+    const ChassisSpec *ch = catalog_find_chassis(&world->catalog, chassis_id);
+    if (!ch) ch = catalog_find_chassis(&world->catalog, 1);
+    if (!ch) return;
+
+    p->tank_stats = catalog_assemble_vehicle(&world->catalog, ch->id, mods, mod_cnt);
+    p->armor = p->tank_stats.final_armor;
+    p->base_vision_mm = p->tank_stats.vision_range_mm;
+    p->radio_range_mm = p->tank_stats.radio_range_mm;
+    p->max_fuel_liters = ch->fuel_capacity_l;
+    p->fuel_liters = ch->fuel_capacity_l;
+
+    printf("[CONFIG] P%u assembled '%s' | Mass: %u/%u kg | Power: %d W | Speed: %d km/h | Value: %u\n",
+           p->player_id, ch->code_name, p->tank_stats.total_mass_kg, p->tank_stats.allowed_mass_kg,
+           p->tank_stats.net_power_w, (p->tank_stats.max_speed_mm_s * 36) / 10000, p->tank_stats.total_value);
+}
+
 int main(void) {
     signal(SIGINT, handle_sigint);
 
     ServerWorld world = {0};
     world.battle_seed = 0x5A17C0DE;
     map_init_default(&world.world_map);
-    
     data_load_chassis(&world.catalog, "server/data/chassis.csv");
     data_load_modules(&world.catalog, "server/data/modules.csv");
 
@@ -52,37 +89,24 @@ int main(void) {
                     p->peer = event.peer;
                     p->player_id = id;
                     p->team_id = team;
-                    p->fuel_liters = 460;
-                    p->max_fuel_liters = 460;
                     p->condition_pct = 100;
                     crew_init_healthy(&p->crew);
-                    p->armor = (HullArmor){ .front_mm = 45, .side_mm = 45, .rear_mm = 40, .quality_pct = 95 };
-                    p->base_vision_mm = 400 * METER_MM;
-                    p->radio_range_mm = 800 * METER_MM;
-                    
-                    uint16_t default_mods[1] = {0};
-                    p->tank_stats = catalog_assemble_vehicle(&world.catalog, 1, default_mods, 0);
-                    p->armor = p->tank_stats.final_armor;
-                    p->base_vision_mm = p->tank_stats.vision_range_mm;
-                    p->radio_range_mm = p->tank_stats.radio_range_mm;
 
+                    uint16_t empty_mods[MAX_EQUIPPED_MODS] = {0};
+                    apply_vehicle_config(&world, p, 1, empty_mods, 0);
                     printf("[SERVER] Client %s:%u -> ID: %u, Team: %u\n", ip_str, event.peer->address.port, id, team);
-
-                    PacketWelcome pkt = {
-                        .type = PACKET_WELCOME,
-                        .player_id = id,
-                        .team_id = team,
-                        .server_tick = world.current_tick,
-                        .battle_seed = world.battle_seed
-                    };
-                    enet_peer_send(event.peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
+                    send_welcome_with_stats(&world, p);
                     break;
                 }
                 case ENET_EVENT_TYPE_RECEIVE: {
                     uint8_t id = (uint8_t)event.peer->incomingPeerID;
                     if (event.packet->dataLength >= 1 && world.players[id].is_connected) {
                         uint8_t type = event.packet->data[0];
-                        if (type == PACKET_STATE_REPORT && event.packet->dataLength == sizeof(PacketStateReport)) {
+                        if (type == PACKET_JOIN_CONFIG && event.packet->dataLength == sizeof(PacketJoinConfig)) {
+                            PacketJoinConfig *cfg = (PacketJoinConfig *)event.packet->data;
+                            apply_vehicle_config(&world, &world.players[id], cfg->chassis_id, cfg->installed_mods, MAX_EQUIPPED_MODS);
+                            send_welcome_with_stats(&world, &world.players[id]);
+                        } else if (type == PACKET_STATE_REPORT && event.packet->dataLength == sizeof(PacketStateReport)) {
                             PacketStateReport *rep = (PacketStateReport *)event.packet->data;
                             world.players[id].has_reported = true;
                             world.players[id].pos = rep->pos;
