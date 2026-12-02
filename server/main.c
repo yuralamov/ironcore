@@ -128,28 +128,28 @@ int main(void) {
                             PacketAssistRepair *ar = (PacketAssistRepair *)event.packet->data;
                             combat_handle_assist_repair(&world, id, ar->ally_id);
                         }
-                    enet_packet_destroy(event.packet);
-                    break;
+                        enet_packet_destroy(event.packet);
+                        break;
+                    }
+                    case ENET_EVENT_TYPE_DISCONNECT: {
+                        uint8_t id = (uint8_t)event.peer->incomingPeerID;
+                        printf("[SERVER] Client ID %u disconnected.\n", id);
+                        memset(&world.players[id], 0, sizeof(ServerPlayer));
+                        break;
+                    }
+                    default: break;
                 }
-                case ENET_EVENT_TYPE_DISCONNECT: {
-                    uint8_t id = (uint8_t)event.peer->incomingPeerID;
-                    printf("[SERVER] Client ID %u disconnected.\n", id);
-                    memset(&world.players[id], 0, sizeof(ServerPlayer));
-                    break;
-                }
-                default: break;
+            }
+
+            uint32_t now = enet_time_get();
+            if (now - last_tick_time >= tick_ms) {
+                last_tick_time += tick_ms;
+                world.current_tick++;
+                combat_update_projectiles(&world);
+                intel_broadcast_updates(&world);
             }
         }
-
-        uint32_t now = enet_time_get();
-        if (now - last_tick_time >= tick_ms) {
-            last_tick_time += tick_ms;
-            world.current_tick++;
-            combat_update_projectiles(&world);
-            intel_broadcast_updates(&world);
-        }
     }
-
     printf("\n[SERVER] Shutting down...\n");
     enet_host_destroy(server);
     enet_deinitialize();
