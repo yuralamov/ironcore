@@ -28,7 +28,9 @@ static void send_welcome_with_stats(ServerWorld *world, ServerPlayer *p) {
         .radio_range_mm = p->tank_stats.radio_range_mm,
         .fuel_capacity_l = p->max_fuel_liters,
         .total_value = p->tank_stats.total_value,
-        .warn_flags = warn
+        .warn_flags = warn,
+        .bank_score = p->db_profile.score_balance,
+        .condition_pct = p->condition_pct
     };
     enet_peer_send(p->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }

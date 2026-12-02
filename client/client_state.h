@@ -79,6 +79,7 @@ typedef struct {
     uint16_t max_fuel_l;
     uint32_t vehicle_value;
     uint8_t warn_flags; // Бит 0: перегруз подвески, Бит 1: нехватка энергии генератора
+    uint32_t bank_score;
 } ClientApp;
 
 // Функции сетевого модуля (net_client.c)

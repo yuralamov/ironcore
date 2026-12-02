@@ -66,6 +66,8 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->fuel_ml = (uint32_t)w->fuel_capacity_l * 1000;
                         app->vehicle_value = w->total_value;
                         app->warn_flags = w->warn_flags;
+                        app->bank_score = w->bank_score;
+                        app->condition_pct = w->condition_pct;
                         printf("[NET] Welcome! ID:%u | MaxSpeed:%d km/h | Vision:%um | Radio:%um | Value:%u\n",
                                app->my_id, (app->max_speed_mm_s * 36) / 10000,
                                app->vision_range_mm / 1000, app->radio_range_mm / 1000, app->vehicle_value);
@@ -160,6 +162,7 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                     } else if (type == PACKET_REWARD_UPDATE && event.packet->dataLength == sizeof(PacketRewardUpdate)) {
                         PacketRewardUpdate *rew = (PacketRewardUpdate *)event.packet->data;
                         app->session_score = rew->total_score;
+                        app->bank_score += rew->last_delta;
                         if (rew->reason == 1) {
                             snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
                                      "ENEMY DESTROYED! +%u PTS (Total: %u)", rew->last_delta, rew->total_score);

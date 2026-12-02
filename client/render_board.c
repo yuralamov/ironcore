@@ -102,8 +102,9 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
 
     // Панель телеметрии (HUD)
     DrawRectangle(10, 10, 440, 215, (Color){ 30, 35, 30, 220 });
-    DrawText(TextFormat("ID:%u | Team:%u | HP:%u%% | Conc:%u%% | Score:%u",
-             app->my_id, app->my_team, app->condition_pct, app->crew.concussion_pct, app->session_score),
+    DrawText(TextFormat("ID:%u | HP:%u%% | Conc:%u%% | Bank:%u (+%u)",
+             app->my_id, app->condition_pct, app->crew.concussion_pct,
+             app->bank_score, app->session_score),
              20, 18, 15, app->is_destroyed ? RED : RAYWHITE);
     int32_t alt_m = map_get_elevation_mm(&app->map, app->pos) / METER_MM;
     DrawText(TextFormat("Pos:(%d,%d)m Alt:+%dm | Spd:%d/%d | Fuel:%u/%uL%s",
