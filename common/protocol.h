@@ -33,6 +33,12 @@ typedef enum {
 #define STATE_FLAG_ENGINE_RUNNING    (1 << 1) // Двигатель заведен (+тепловая заметность, расход топлива)
 #define STATE_FLAG_CAMO_NET_ACTIVE   (1 << 2) // Развернута масксеть (только при остановке)
 
+// Флаги особых критических последствий попадания / столкновения
+#define COMBAT_FLAG_AMMO_RACK   (1 << 0) // Детонация боеукладки (фатальный удар ББ)
+#define COMBAT_FLAG_ENGINE_HIT  (1 << 1) // Поврежден двигатель / трансмиссия
+#define COMBAT_FLAG_FUEL_LEAK   (1 << 2) // Пробиты топливные баки (утечка)
+#define COMBAT_FLAG_RAMMING     (1 << 3) // Повреждение от тарана / столкновения
+
 #pragma pack(push, 1)
 
 // 1. Приветствие от сервера + итоговые расчетные ТТХ машины игрока
@@ -112,16 +118,18 @@ typedef struct {
 
 // 6. Боевое событие / попадание (Сервер -> Клиент, Reliable)
 typedef struct {
-    uint8_t type;            // PACKET_COMBAT_EVENT
-    uint8_t shooter_id;
-    uint8_t target_id;
-    uint8_t shell_type;      // SHELL_AP / SHELL_HE
-    uint8_t outcome;         // HitOutcome
-    Vec2i impact_pos;        // Координаты точки попадания / взрыва
-    uint8_t concussion_power;// Сила контузии (0..100)
-    uint8_t internal_damage; // Урон узлам (0..100)
-    uint8_t hit_post;        // Задетый пост экипажа (CrewPostType или 255 если никто не задет)
-    bool target_destroyed;   // true, если командир убит или детонировал БК
+    uint8_t type;             // PACKET_COMBAT_EVENT
+    uint8_t shooter_id;       // Атакующий (или второй участник при таране)
+    uint8_t target_id;        // Цель
+    uint8_t shell_type;       // SHELL_AP / SHELL_HE (0 при таране)
+    uint8_t outcome;          // HitOutcome
+    uint8_t hit_zone;         // HitZone (лоб, борт, корма, башня)
+    uint8_t combat_flags;     // Битовая маска COMBAT_FLAG_*
+    Vec2i impact_pos;         // Координаты точки попадания / столкновения
+    uint8_t concussion_power; // Сила контузии (0..100)
+    uint8_t internal_damage;  // Урон узлам (0..100)
+    uint8_t hit_post;         // Задетый пост экипажа (CrewPostType или 255)
+    bool target_destroyed;    // true, если танк уничтожен
 } PacketCombatEvent;
 
 #pragma pack(pop)

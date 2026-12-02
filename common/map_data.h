@@ -142,4 +142,44 @@ static inline void map_init_default(BattleMap *map) {
     map->covers[1] = (CoverZone){ .center = {  160 * METER_MM,  110 * METER_MM }, .radius_mm = 85 * METER_MM, .camo_bonus_pct = 40 };
 }
 
+// Получить высоту точки (Z в мм) над уровнем моря на основе рельефа карты
+// В центре карты (0, 0) - господствующая высота (+25 метров), к краям плавный спуск
+static inline int32_t map_get_elevation_mm(const BattleMap *map, Vec2i pos) {
+    (void)map;
+    uint32_t dist_m = vec2i_dist((Vec2i){0, 0}, pos) / METER_MM;
+    if (dist_m >= 350) return 0;
+    // Плавный холм высотой 25 000 мм (25 м) радиусом 350 м
+    return (int32_t)(((350 - dist_m) * 25000) / 350);
+}
+
+// Коэффициент скорости от грунта и уклона (в процентах: 100 = ровная дорога, < 100 = подъем/лес, > 100 = спуск)
+static inline int32_t map_get_mobility_factor_pct(const BattleMap *map, Vec2i pos, int32_t heading_yaw, int32_t speed_mm_s) {
+    int32_t factor = 100;
+
+    // 1. Влияние лесного массива (густой подлесок режет скорость на 30%)
+    if (map_get_cover_bonus(map, pos) > 0) {
+        factor -= 30;
+    }
+
+    // 2. Влияние уклона местности (проверяем перепад высот на 5 метров по курсу движения)
+    if (speed_mm_s != 0) {
+        int32_t dir = (speed_mm_s > 0) ? heading_yaw : angle_norm(heading_yaw + ANGLE_HALF);
+        Vec2i ahead = {
+            .x = pos.x + ((5000 * fixed_cos(dir)) >> TRIG_SHIFT),
+            .y = pos.y + ((5000 * fixed_sin(dir)) >> TRIG_SHIFT)
+        };
+        int32_t z_now = map_get_elevation_mm(map, pos);
+        int32_t z_next = map_get_elevation_mm(map, ahead);
+        int32_t dz = z_next - z_now; // > 0 едем в гору, < 0 едем с горы
+
+        // Уклон в процентах (dz / 5000 мм * 100), умножаем на коэффициент нагрузки
+        int32_t slope_penalty = (dz * 100) / 5000;
+        factor -= slope_penalty * 2; // Крутой подъем 15% режет скорость на 30%, спуск ускоряет
+    }
+
+    if (factor < 30) factor = 30;
+    if (factor > 125) factor = 125;
+    return factor;
+}
+
 #endif // IRONCORE_MAP_DATA_H

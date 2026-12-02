@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include "server_state.h"
+#include "../common/physics_collision.h"
 
 static void notify_combat_event(ServerWorld *world, const PacketCombatEvent *ev) {
     for (int i = 0; i < MAX_PLAYERS; i++) {
@@ -12,6 +13,22 @@ static void notify_combat_event(ServerWorld *world, const PacketCombatEvent *ev)
             ENetPacket *pkt = enet_packet_create(ev, sizeof(*ev), ENET_PACKET_FLAG_RELIABLE);
             enet_peer_send(p->peer, 0, pkt);
         }
+    }
+}
+
+// Выбор поста экипажа исходя из реальной компоновки танка
+static uint8_t pick_post_by_zone(HitZone zone, uint32_t *rng) {
+    uint32_t r = xorshift32(rng) % 100;
+    switch (zone) {
+        case ZONE_HULL_FRONT:
+            return POST_DRIVER; // Мехвод сидит впереди в отделении управления
+        case ZONE_TURRET:
+            return (r < 45) ? POST_COMMANDER : POST_GUNNER; // Командир и наводчик в башне
+        case ZONE_HULL_SIDE:
+            return (r < 60) ? POST_LOADER : POST_GUNNER;    // Заряжающий и боеукладка в центре
+        case ZONE_HULL_REAR:
+        default:
+            return 255; // В корме находится МТО (двигатель и баки), людей там нет
     }
 }
 
@@ -29,7 +46,6 @@ void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t she
             pr->shooter_team = shooter->team_id;
             pr->spec = ballistics_get_default_shell((ShellType)shell_type);
             pr->dir_yaw = angle_norm(aim_yaw);
-            // Старт снаряда на срезе ствола (3.5 м от центра танка)
             pr->start_pos = (Vec2i){
                 shooter->pos.x + ((3500 * fixed_cos(pr->dir_yaw)) >> TRIG_SHIFT),
                 shooter->pos.y + ((3500 * fixed_sin(pr->dir_yaw)) >> TRIG_SHIFT)
@@ -41,7 +57,68 @@ void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t she
     }
 }
 
+// Проверка импульсного тарана между парами танков
+static void combat_check_tank_collisions(ServerWorld *world) {
+    static uint32_t last_ram_tick[MAX_PLAYERS][MAX_PLAYERS] = {0};
+
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        ServerPlayer *a = &world->players[i];
+        if (!a->is_connected || !a->has_reported || a->crew.posts[POST_COMMANDER].health == 0) continue;
+
+        for (int j = i + 1; j < MAX_PLAYERS; j++) {
+            ServerPlayer *b = &world->players[j];
+            if (!b->is_connected || !b->has_reported || b->crew.posts[POST_COMMANDER].health == 0) continue;
+
+            // Антиспам: не чаще 1 удара в секунду (30 тиков) между одной парой
+            if (world->current_tick - last_ram_tick[i][j] < TICK_RATE) continue;
+
+            uint32_t dist = vec2i_dist(a->pos, b->pos);
+            if (dist < (TANK_RADIUS_MM * 2)) {
+                RamResult ram = physics_resolve_tank_ram(
+                    a->pos, a->hull_yaw, a->speed_mm_s, a->tank_stats.total_mass_kg,
+                    b->pos, b->hull_yaw, b->speed_mm_s, b->tank_stats.total_mass_kg
+                );
+
+                if (ram.damage_a > 0 || ram.damage_b > 0) {
+                    last_ram_tick[i][j] = world->current_tick;
+                    Vec2i mid = { (a->pos.x + b->pos.x) / 2, (a->pos.y + b->pos.y) / 2 };
+
+                    // Урон танку A
+                    a->condition_pct = (a->condition_pct > ram.damage_a) ? (a->condition_pct - ram.damage_a) : 0;
+                    crew_apply_hit(&a->crew, POST_DRIVER, ram.damage_a / 2, ram.concussion_a);
+                    bool dead_a = (a->condition_pct == 0 || a->crew.posts[POST_COMMANDER].health == 0);
+
+                    PacketCombatEvent ev_a = {
+                        .type = PACKET_COMBAT_EVENT, .shooter_id = (uint8_t)j, .target_id = (uint8_t)i,
+                        .outcome = HIT_NON_PENETRATION, .combat_flags = COMBAT_FLAG_RAMMING,
+                        .impact_pos = mid, .concussion_power = ram.concussion_a,
+                        .internal_damage = ram.damage_a, .hit_post = POST_DRIVER, .target_destroyed = dead_a
+                    };
+                    notify_combat_event(world, &ev_a);
+
+                    // Урон танку B
+                    b->condition_pct = (b->condition_pct > ram.damage_b) ? (b->condition_pct - ram.damage_b) : 0;
+                    crew_apply_hit(&b->crew, POST_DRIVER, ram.damage_b / 2, ram.concussion_b);
+                    bool dead_b = (b->condition_pct == 0 || b->crew.posts[POST_COMMANDER].health == 0);
+
+                    PacketCombatEvent ev_b = {
+                        .type = PACKET_COMBAT_EVENT, .shooter_id = (uint8_t)i, .target_id = (uint8_t)j,
+                        .outcome = HIT_NON_PENETRATION, .combat_flags = COMBAT_FLAG_RAMMING,
+                        .impact_pos = mid, .concussion_power = ram.concussion_b,
+                        .internal_damage = ram.damage_b, .hit_post = POST_DRIVER, .target_destroyed = dead_b
+                    };
+                    notify_combat_event(world, &ev_b);
+
+                    printf("[RAM] P%d <-> P%d | DmgA:%u DmgB:%u\n", i, j, ram.damage_a, ram.damage_b);
+                }
+            }
+        }
+    }
+}
+
 void combat_update_projectiles(ServerWorld *world) {
+    combat_check_tank_collisions(world);
+
     for (int i = 0; i < MAX_PROJECTILES; i++) {
         ActiveProjectile *pr = &world->projectiles[i];
         if (!pr->active) continue;
@@ -52,28 +129,22 @@ void combat_update_projectiles(ServerWorld *world) {
             .y = pr->pos.y + ((step_mm * fixed_sin(pr->dir_yaw)) >> TRIG_SHIFT)
         };
 
-        // 1. Проверка столкновения со зданиями/стенами
         if (!map_has_line_of_sight(&world->world_map, pr->pos, next_pos)) {
             PacketCombatEvent ev = {
-                .type = PACKET_COMBAT_EVENT,
-                .shooter_id = pr->shooter_id,
-                .target_id = 255,
-                .shell_type = (uint8_t)pr->spec.type,
-                .outcome = HIT_NON_PENETRATION,
-                .impact_pos = next_pos
+                .type = PACKET_COMBAT_EVENT, .shooter_id = pr->shooter_id, .target_id = 255,
+                .shell_type = (uint8_t)pr->spec.type, .outcome = HIT_NON_PENETRATION, .impact_pos = next_pos
             };
             notify_combat_event(world, &ev);
             pr->active = false;
             continue;
         }
 
-        // 2. Проверка попадания в танки
         bool hit_tank = false;
         for (int t = 0; t < MAX_PLAYERS; t++) {
             ServerPlayer *tgt = &world->players[t];
             if (t == pr->shooter_id || !tgt->is_connected || !tgt->has_reported) continue;
             if (tgt->crew.posts[POST_COMMANDER].health == 0) continue;
-            
+
             ObstacleBox tank_box = {
                 tgt->pos.x - TANK_RADIUS_MM, tgt->pos.y - TANK_RADIUS_MM,
                 tgt->pos.x + TANK_RADIUS_MM, tgt->pos.y + TANK_RADIUS_MM
@@ -82,39 +153,41 @@ void combat_update_projectiles(ServerWorld *world) {
                 uint32_t dist = vec2i_dist(pr->start_pos, tgt->pos);
                 HitResult hr = ballistics_resolve_hit(&pr->spec, &tgt->armor,
                                                       pr->dir_yaw, tgt->hull_yaw, dist, &world->battle_seed);
-            
+
                 uint8_t hit_post = 255;
                 uint8_t post_dmg = 0;
-            
-                if (hr.internal_damage > 0) {
-                    tgt->condition_pct = (tgt->condition_pct > hr.internal_damage)
-                                         ? (tgt->condition_pct - hr.internal_damage) : 0;
-                    if (hr.outcome == HIT_PENETRATION) {
-                        // Выбираем случайный пост экипажа, пораженный конусом осколков (0..3)
-                        hit_post = (uint8_t)(xorshift32(&world->battle_seed) % POST_COUNT);
-                        post_dmg = hr.internal_damage;
+                uint8_t cflags = 0;
+
+                if (hr.ammo_rack_detonated) {
+                    cflags |= COMBAT_FLAG_AMMO_RACK;
+                    tgt->condition_pct = 0;
+                    tgt->crew.posts[POST_COMMANDER].health = 0;
+                } else {
+                    if (hr.engine_hit) cflags |= COMBAT_FLAG_ENGINE_HIT;
+                    if (hr.fuel_leak)  cflags |= COMBAT_FLAG_FUEL_LEAK;
+
+                    if (hr.internal_damage > 0) {
+                        tgt->condition_pct = (tgt->condition_pct > hr.internal_damage)
+                                             ? (tgt->condition_pct - hr.internal_damage) : 0;
+                        if (hr.outcome == HIT_PENETRATION) {
+                            hit_post = pick_post_by_zone(hr.hit_zone, &world->battle_seed);
+                            post_dmg = (pr->spec.type == SHELL_AP) ? 85 : hr.internal_damage;
+                        }
                     }
                 }
-            
-                // Применяем урон по посту и общую фугасную контузию
+
                 crew_apply_hit(&tgt->crew, hit_post, post_dmg, hr.concussion_power);
-            
                 bool destroyed = (tgt->crew.posts[POST_COMMANDER].health == 0 || tgt->condition_pct == 0);
-                printf("[COMBAT] P%u hit P%u (%s) | Pen: %umm vs Armor: %umm | Post: %u | Destroyed: %d\n",
-                       pr->shooter_id, t, (pr->spec.type == SHELL_AP) ? "AP" : "HE",
-                       hr.actual_pen_mm, hr.effective_armor_mm, hit_post, destroyed);
-            
+
+                printf("[COMBAT] P%u->P%u | Zone:%u | Pen:%u/%u | Flags:0x%X | Dead:%d\n",
+                       pr->shooter_id, t, hr.hit_zone, hr.actual_pen_mm, hr.effective_armor_mm, cflags, destroyed);
+
                 PacketCombatEvent ev = {
-                    .type = PACKET_COMBAT_EVENT,
-                    .shooter_id = pr->shooter_id,
-                    .target_id = (uint8_t)t,
-                    .shell_type = (uint8_t)pr->spec.type,
-                    .outcome = (uint8_t)hr.outcome,
-                    .impact_pos = tgt->pos,
-                    .concussion_power = hr.concussion_power,
-                    .internal_damage = hr.internal_damage,
-                    .hit_post = hit_post,
-                    .target_destroyed = destroyed
+                    .type = PACKET_COMBAT_EVENT, .shooter_id = pr->shooter_id, .target_id = (uint8_t)t,
+                    .shell_type = (uint8_t)pr->spec.type, .outcome = (uint8_t)hr.outcome,
+                    .hit_zone = (uint8_t)hr.hit_zone, .combat_flags = cflags,
+                    .impact_pos = tgt->pos, .concussion_power = hr.concussion_power,
+                    .internal_damage = hr.internal_damage, .hit_post = hit_post, .target_destroyed = destroyed
                 };
                 notify_combat_event(world, &ev);
                 pr->active = false;
@@ -122,12 +195,9 @@ void combat_update_projectiles(ServerWorld *world) {
                 break;
             }
         }
-
         if (hit_tank) continue;
 
         pr->pos = next_pos;
-        if (vec2i_dist(pr->start_pos, pr->pos) >= pr->max_dist_mm) {
-            pr->active = false;
-        }
+        if (vec2i_dist(pr->start_pos, pr->pos) >= pr->max_dist_mm) pr->active = false;
     }
 }

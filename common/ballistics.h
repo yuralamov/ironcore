@@ -35,13 +35,24 @@ typedef struct {
     uint8_t quality_pct;       // Качество стали (100% - норма, 85% - перекаленная/хрупкая)
 } HullArmor;
 
+typedef enum {
+    ZONE_HULL_FRONT = 1,
+    ZONE_HULL_SIDE  = 2,
+    ZONE_HULL_REAR  = 3,
+    ZONE_TURRET     = 4
+} HitZone;
+
 // Результат расчета попадания
 typedef struct {
     HitOutcome outcome;
+    HitZone hit_zone;
     uint16_t effective_armor_mm;
     uint16_t actual_pen_mm;
     uint8_t concussion_power;  // Сила контузии экипажа (0..100)
     uint8_t internal_damage;   // Урон внутренним узлам при пробитии (0..100)
+    bool ammo_rack_detonated; // Фатальный точечный удар ББ в боеукладку
+    bool engine_hit;          // Повреждение двигателя / трансмиссии
+    bool fuel_leak;           // Пробитие топливных баков
 } HitResult;
 
 // Получить характеристики стандартного 76-мм снаряда (уровень Т-34-76 / Ф-34)
@@ -87,6 +98,19 @@ static inline HitResult ballistics_resolve_hit(
     if (rel_angle < 0) rel_angle = -rel_angle; // [0 .. 2048]
 
     uint16_t base_plate = armor->front_mm;
+
+    // Определяем зону попадания (35% вероятность попадания в башню поверх корпуса)
+    uint32_t roll = xorshift32(rng_state) % 100;
+    if (roll < 35) {
+        res.hit_zone = ZONE_TURRET;
+    } else if (rel_angle <= deg_to_angle(45)) {
+        res.hit_zone = ZONE_HULL_FRONT;
+    } else if (rel_angle <= deg_to_angle(135)) {
+        res.hit_zone = ZONE_HULL_SIDE;
+    } else {
+        res.hit_zone = ZONE_HULL_REAR;
+    }
+
     int32_t impact_angle = rel_angle; // Угол отклонения от нормали к плите
 
     if (rel_angle <= deg_to_angle(45)) {
@@ -132,8 +156,24 @@ static inline HitResult ballistics_resolve_hit(
     // Определение исхода
     if (res.actual_pen_mm >= res.effective_armor_mm) {
         res.outcome = HIT_PENETRATION;
-        res.internal_damage = (shell->type == SHELL_AP) ? 65 : 85;
+        res.internal_damage = (shell->type == SHELL_AP) ? 55 : 80;
         res.concussion_power = (shell->explosive_g > 300) ? 70 : 35;
+
+        // Точечное заброневое действие бронебойного снаряда по зонам
+        if (shell->type == SHELL_AP) {
+            uint32_t crit_roll = xorshift32(rng_state) % 100;
+            bool high_overmatch = (res.actual_pen_mm >= (res.effective_armor_mm * 140) / 100);
+
+            if ((res.hit_zone == ZONE_HULL_SIDE || res.hit_zone == ZONE_TURRET) &&
+                high_overmatch && crit_roll < 30) {
+                res.ammo_rack_detonated = true; // Точный удар в боеукладку -> фатально!
+            } else if (res.hit_zone == ZONE_HULL_REAR) {
+                res.engine_hit = true;
+                if (crit_roll < 50) res.fuel_leak = true;
+            } else if (res.hit_zone == ZONE_HULL_FRONT && crit_roll < 40) {
+                res.engine_hit = true; // Повреждение трансмиссии спереди
+            }
+        }
     } else if (shell->type == SHELL_HE && shell->explosive_g >= 400) {
         res.outcome = HIT_HE_CONCUSSION;
         // Чем тоньше броня, тем сильнее контузия внутри танка
