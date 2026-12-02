@@ -67,6 +67,7 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
                     }
                 }
                 crew_recalculate_efficiency(&app->crew);
+                net_send_self_repair(app);
             }
             return;
         }

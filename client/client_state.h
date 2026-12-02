@@ -99,4 +99,7 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms);
 // Функции помощи союзнику
 void net_send_assist_repair(ClientApp *app, uint8_t ally_id);
 
+// Функция самолечения
+void net_send_self_repair(ClientApp *app);
+
 #endif // IRONCORE_CLIENT_STATE_H

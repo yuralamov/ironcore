@@ -72,4 +72,7 @@ bool data_load_modules(GameCatalog *cat, const char *filepath);
 // Функция помощи союзнику
 void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t ally_id);
 
+// Функция самолечения
+void combat_handle_self_repair(ServerWorld *world, uint8_t player_id);
+
 #endif // IRONCORE_SERVER_STATE_H

@@ -146,6 +146,8 @@ int main(void) {
                         } else if (type == PACKET_ASSIST_REPAIR && event.packet->dataLength == sizeof(PacketAssistRepair)) {
                             PacketAssistRepair *ar = (PacketAssistRepair *)event.packet->data;
                             combat_handle_assist_repair(&world, id, ar->ally_id);
+                        } else if (type == PACKET_SELF_REPAIR && event.packet->dataLength == sizeof(PacketSelfRepair)) {
+                            combat_handle_self_repair(&world, id);
                         }
                     }
                     enet_packet_destroy(event.packet);

@@ -238,3 +238,9 @@ void net_shutdown(ClientApp *app) {
     }
     enet_deinitialize();
 }
+
+void net_send_self_repair(ClientApp *app) {
+    if (!app->connected || app->is_destroyed) return;
+    PacketSelfRepair pkt = { .type = PACKET_SELF_REPAIR };
+    enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
+}

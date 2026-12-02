@@ -30,6 +30,7 @@ typedef enum {
     PACKET_ASSIST_REPAIR, // Клиент -> Сервер: полевая помощь поврежденному союзнику рядом
     PACKET_REWARD_UPDATE, // Сервер -> Клиент: обновление очков достижений и опыта экипажа
     PACKET_REPAIR_NOTIFY  // Сервер -> Клиент: уведомление о полученной полевой помощи от союзника
+    PACKET_SELF_REPAIR,   // Клиент -> Сервер: завершение цикла полевого ремонта (клавиша H)
 } PacketType;
 
 // Флаги состояния танка (битовая маска для экономии трафика)
@@ -159,6 +160,11 @@ typedef struct {
     uint8_t new_condition_pct;// Обновленная исправность корпуса (0..100%)
     uint8_t post_hp[POST_COUNT]; // Обновленное здоровье всех 4 постов экипажа
 } PacketRepairNotify;
+
+// 10. Уведомление сервера о завершении цикла полевого саморемонта (Клиент -> Сервер, Reliable)
+typedef struct {
+    uint8_t type;         // PACKET_SELF_REPAIR
+} PacketSelfRepair;
 
 #pragma pack(pop)
 

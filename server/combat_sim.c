@@ -267,3 +267,22 @@ void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t 
         printf("[ASSIST] P%u repaired/healed ally P%u (+%u pts)\n", helper_id, ally_id, bonus);
     }
 }
+
+void combat_handle_self_repair(ServerWorld *world, uint8_t player_id) {
+    if (player_id >= MAX_PLAYERS) return;
+    ServerPlayer *p = &world->players[player_id];
+    if (!p->is_connected || p->crew.posts[POST_COMMANDER].health == 0) return;
+
+    // Защита от читов: полевой ремонт возможен только при остановке (допускаем погрешность < 100 мм/с)
+    if (p->speed_mm_s > 100 || p->speed_mm_s < -100) return;
+
+    p->condition_pct = (p->condition_pct + 35 > 100) ? 100 : (p->condition_pct + 35);
+    for (int i = 0; i < POST_COUNT; i++) {
+        if (p->crew.posts[i].health > 0) {
+            uint16_t hp = p->crew.posts[i].health + 30;
+            p->crew.posts[i].health = (hp > 100) ? 100 : (uint8_t)hp;
+        }
+    }
+    crew_recalculate_efficiency(&p->crew);
+    printf("[REPAIR] P%u completed field self-repair -> Hull HP: %u%%\n", player_id, p->condition_pct);
+}
