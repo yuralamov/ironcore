@@ -26,7 +26,8 @@
   * Подробнее: [`doc/04_BALLISTICS_AND_TERRAIN.md`](doc/04_BALLISTICS_AND_TERRAIN.md).
 * **Руководство по созданию карт и ландшафта:**
   * Подробнее: [`doc/05_MAP_DESIGN.md`](doc/05_MAP_DESIGN.md).
-
+* **Динамический 3D-мир, физика столкновений и стандарт контента:**
+  * Подробнее: [`doc/06_3D_AND_ENVIRONMENT.md`](doc/06_3D_AND_ENVIRONMENT.md).
 ---
 
 ## Структура репозитория
