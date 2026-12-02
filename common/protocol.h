@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include "fixed_math.h"
+#include "game_types.h"
 
 #define SERVER_DEFAULT_IP "192.168.0.150"
 #define SERVER_PORT 7777
