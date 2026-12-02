@@ -8,6 +8,7 @@
 #define SERVER_PORT 7777
 #define MAX_PLAYERS 16
 #define TICK_RATE 30
+#define MAX_EQUIPPED_MODS 6
 
 // Команды (стороны конфликта)
 typedef enum {
