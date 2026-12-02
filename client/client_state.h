@@ -47,6 +47,7 @@ typedef struct {
     bool engine_running;
     bool camo_net;
     uint32_t fuel_ml;
+    uint32_t session_score;
 
     // Тактическая память (видимые цели + призраки)
     BattleMap map;
@@ -93,5 +94,8 @@ void net_send_shoot(ClientApp *app, uint32_t now_ms);
 
 // Функции управления и физики танка (tank_control.c)
 void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms);
+
+// Функции помощи союзнику
+void net_send_assist_repair(ClientApp *app, uint8_t ally_id);
 
 #endif // IRONCORE_CLIENT_STATE_H

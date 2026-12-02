@@ -102,9 +102,9 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
 
     // Панель телеметрии (HUD)
     DrawRectangle(10, 10, 440, 215, (Color){ 30, 35, 30, 220 });
-    DrawText(TextFormat("ID: %u | Team: %u | Hull HP: %u%% | Concussion: %u%%",
-             app->my_id, app->my_team, app->condition_pct, app->crew.concussion_pct), 20, 18, 16,
-             app->is_destroyed ? RED : RAYWHITE);
+    DrawText(TextFormat("ID:%u | Team:%u | HP:%u%% | Conc:%u%% | Score:%u",
+             app->my_id, app->my_team, app->condition_pct, app->crew.concussion_pct, app->session_score),
+             20, 18, 15, app->is_destroyed ? RED : RAYWHITE);
     int32_t alt_m = map_get_elevation_mm(&app->map, app->pos) / METER_MM;
     DrawText(TextFormat("Pos:(%d,%d)m Alt:+%dm | Spd:%d/%d | Fuel:%u/%uL%s",
              app->pos.x / 1000, app->pos.y / 1000, alt_m,
@@ -130,7 +130,7 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
 
     DrawText(TextFormat("Last Event: %s",
              (app->combat_status_msg[0] != '\0') ? app->combat_status_msg : "None"), 20, 114, 15, SKYBLUE);
-    DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire | H: Repair", 20, 142, 14, GREEN);
+    DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire | H: Self-Repair | F: Assist Ally", 20, 142, 13, GREEN);
     DrawText("1/2: AP/HE | E: Hatch | C: Camo | R: Engine", 20, 164, 14, GREEN);
 
     if (app->warn_flags != 0) {

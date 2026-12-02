@@ -33,6 +33,7 @@ typedef struct {
     uint32_t base_vision_mm;
     uint32_t radio_range_mm;
     AssembledTankStats tank_stats;
+    uint32_t session_score;
 } ServerPlayer;
 
 typedef struct {
@@ -65,5 +66,8 @@ void combat_update_projectiles(ServerWorld *world);
 // Объявления загрузчиков (../common/catalog.h)
 bool data_load_chassis(GameCatalog *cat, const char *filepath);
 bool data_load_modules(GameCatalog *cat, const char *filepath);
+
+// Функция помощи союзнику
+void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t ally_id);
 
 #endif // IRONCORE_SERVER_STATE_H

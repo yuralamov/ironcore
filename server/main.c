@@ -81,8 +81,14 @@ int main(void) {
                     uint8_t id = (uint8_t)event.peer->incomingPeerID;
                     char ip_str[32] = "unknown";
                     enet_address_get_host_ip(&event.peer->address, ip_str, sizeof(ip_str));
-
-                    uint8_t team = (id % 2 == 0) ? TEAM_ALPHA : TEAM_BRAVO;
+                    int alpha_cnt = 0, bravo_cnt = 0;
+                    for (int i = 0; i < MAX_PLAYERS; i++) {
+                        if (world.players[i].is_connected) {
+                            if (world.players[i].team_id == TEAM_ALPHA) alpha_cnt++;
+                            else if (world.players[i].team_id == TEAM_BRAVO) bravo_cnt++;
+                        }
+                    }
+                    uint8_t team = (alpha_cnt <= bravo_cnt) ? TEAM_ALPHA : TEAM_BRAVO;
                     ServerPlayer *p = &world.players[id];
                     memset(p, 0, sizeof(ServerPlayer));
                     p->is_connected = true;
@@ -118,8 +124,10 @@ int main(void) {
                         } else if (type == PACKET_SHOOT && event.packet->dataLength == sizeof(PacketShoot)) {
                             PacketShoot *sh = (PacketShoot *)event.packet->data;
                             combat_spawn_projectile(&world, id, sh->shell_type, sh->aim_yaw);
+                        } else if (type == PACKET_ASSIST_REPAIR && event.packet->dataLength == sizeof(PacketAssistRepair)) {
+                            PacketAssistRepair *ar = (PacketAssistRepair *)event.packet->data;
+                            combat_handle_assist_repair(&world, id, ar->ally_id);
                         }
-                    }
                     enet_packet_destroy(event.packet);
                     break;
                 }

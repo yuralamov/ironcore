@@ -33,8 +33,14 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     float loader_eff = app->crew.posts[POST_LOADER].efficiency / 100.0f;
     float driver_eff = app->crew.posts[POST_DRIVER].efficiency / 100.0f;
 
-    // 2. Полевой ремонт и перевязка (клавиша H, ТОЛЬКО при полной остановке)
-    if (IsKeyPressed(KEY_H) && app->speed_mm_s == 0 && !app->crew.is_field_repairing) {
+    // Проверяем, нужен ли вообще ремонт или медпомощь
+    bool needs_repair = (app->condition_pct < 100 || app->engine_damaged || app->fuel_leaking || app->crew.concussion_pct > 0);
+    for (int i = 0; i < POST_COUNT; i++) {
+        if (app->crew.posts[i].health < 100) needs_repair = true;
+    }
+
+    // 2. Полевой ремонт и перевязка (клавиша H, ТОЛЬКО при полной остановке и наличии повреждений!)
+    if (IsKeyPressed(KEY_H) && app->speed_mm_s == 0 && !app->crew.is_field_repairing && needs_repair) {
         app->crew.is_field_repairing = true;
         app->crew.repair_progress_ms = 0;
         float repair_speed = (driver_eff * 0.7f + cmd_eff * 0.3f);
@@ -63,6 +69,20 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
                 crew_recalculate_efficiency(&app->crew);
             }
             return;
+        }
+    }
+
+    // Полевая помощь ближайшему союзнику рядом (< 15 м) по клавише F при остановке
+    static uint32_t last_assist_ms = 0;
+    if (IsKeyPressed(KEY_F) && app->speed_mm_s == 0 && (now_ms - last_assist_ms >= 3000)) {
+        for (int i = 0; i < MAX_PLAYERS; i++) {
+            TrackedContact *tc = &app->tracked[i];
+            if (!tc->active || tc->team_id != app->my_team) continue;
+            if (vec2i_dist_sq(app->pos, tc->pos) <= (uint64_t)15000 * 15000) {
+                net_send_assist_repair(app, tc->player_id);
+                last_assist_ms = now_ms;
+                break;
+            }
         }
     }
 
@@ -144,14 +164,19 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     if (!map_check_collision(&app->map, next_pos, 3000)) {
         app->pos = next_pos;
     } else {
-        // Столкновение со стеной / препятствием на высокой скорости!
         uint8_t wall_dmg = 0, wall_conc = 0;
         physics_resolve_wall_crash(app->speed_mm_s, &wall_dmg, &wall_conc);
         if (wall_dmg > 0) {
             app->condition_pct = (app->condition_pct > wall_dmg) ? (app->condition_pct - wall_dmg) : 0;
             crew_apply_hit(&app->crew, POST_DRIVER, wall_dmg / 2, wall_conc);
-            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                     "WALL CRASH! Hull Dmg: -%u%% | Driver Hurt", wall_dmg);
+            if (app->condition_pct == 0 || app->crew.posts[POST_COMMANDER].health == 0) {
+                app->is_destroyed = true;
+                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                         "TANK WRECKED IN WALL CRASH!");
+            } else {
+                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                         "WALL CRASH! Hull Dmg: -%u%% | Driver Hurt", wall_dmg);
+            }
         }
         app->speed_mm_s = 0;
     }

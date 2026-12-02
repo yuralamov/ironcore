@@ -190,6 +190,22 @@ void combat_update_projectiles(ServerWorld *world) {
                     .internal_damage = hr.internal_damage, .hit_post = hit_post, .target_destroyed = destroyed
                 };
                 notify_combat_event(world, &ev);
+                
+                if (destroyed && pr->shooter_team != tgt->team_id) {
+                    uint32_t reward = tgt->tank_stats.total_value;
+                    world->players[pr->shooter_id].session_score += reward;
+                    PacketRewardUpdate rew = {
+                        .type = PACKET_REWARD_UPDATE,
+                        .total_score = world->players[pr->shooter_id].session_score,
+                        .last_delta = reward,
+                        .reason = 1
+                    };
+                    enet_peer_send(world->players[pr->shooter_id].peer, 0,
+                                   enet_packet_create(&rew, sizeof(rew), ENET_PACKET_FLAG_RELIABLE));
+                    printf("[REWARD] P%u earned +%u pts for destroying P%u (Value: %u)\n",
+                           pr->shooter_id, reward, t, reward);
+                }
+                
                 pr->active = false;
                 hit_tank = true;
                 break;
@@ -199,5 +215,37 @@ void combat_update_projectiles(ServerWorld *world) {
 
         pr->pos = next_pos;
         if (vec2i_dist(pr->start_pos, pr->pos) >= pr->max_dist_mm) pr->active = false;
+    }
+}
+
+void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t ally_id) {
+    if (helper_id >= MAX_PLAYERS || ally_id >= MAX_PLAYERS || helper_id == ally_id) return;
+    ServerPlayer *helper = &world->players[helper_id];
+    ServerPlayer *ally = &world->players[ally_id];
+    if (!helper->is_connected || !ally->is_connected) return;
+    if (helper->team_id != ally->team_id || ally->crew.posts[POST_COMMANDER].health == 0) return;
+
+    // Проверка дистанции (не дальше 15 метров = 15000 мм)
+    if (vec2i_dist_sq(helper->pos, ally->pos) <= (uint64_t)15000 * 15000) {
+        ally->condition_pct = (ally->condition_pct + 25 > 100) ? 100 : (ally->condition_pct + 25);
+        for (int i = 0; i < POST_COUNT; i++) {
+            if (ally->crew.posts[i].health > 0) {
+                uint16_t hp = ally->crew.posts[i].health + 20;
+                ally->crew.posts[i].health = (hp > 100) ? 100 : (uint8_t)hp;
+            }
+        }
+        crew_recalculate_efficiency(&ally->crew);
+
+        // Бонус за взаимопомощь (250 очков)
+        uint32_t bonus = 250;
+        helper->session_score += bonus;
+        PacketRewardUpdate rew = {
+            .type = PACKET_REWARD_UPDATE,
+            .total_score = helper->session_score,
+            .last_delta = bonus,
+            .reason = 2
+        };
+        enet_peer_send(helper->peer, 0, enet_packet_create(&rew, sizeof(rew), ENET_PACKET_FLAG_RELIABLE));
+        printf("[ASSIST] P%u repaired/healed ally P%u (+%u pts)\n", helper_id, ally_id, bonus);
     }
 }

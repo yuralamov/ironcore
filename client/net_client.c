@@ -143,6 +143,16 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                                          "HIT P%u: %s", ev->target_id, out_str);
                             }
                         }
+                    } else if (type == PACKET_REWARD_UPDATE && event.packet->dataLength == sizeof(PacketRewardUpdate)) {
+                        PacketRewardUpdate *rew = (PacketRewardUpdate *)event.packet->data;
+                        app->session_score = rew->total_score;
+                        if (rew->reason == 1) {
+                            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                     "ENEMY DESTROYED! +%u PTS (Total: %u)", rew->last_delta, rew->total_score);
+                        } else {
+                            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                     "ALLY ASSISTED! +%u PTS (Total: %u)", rew->last_delta, rew->total_score);
+                        }
                     }
                 }
                 enet_packet_destroy(event.packet);
@@ -179,6 +189,15 @@ void net_update(ClientApp *app, uint32_t now_ms) {
         };
         enet_peer_send(app->peer, 1, enet_packet_create(&rep, sizeof(rep), ENET_PACKET_FLAG_UNSEQUENCED));
     }
+}
+
+void net_send_assist_repair(ClientApp *app, uint8_t ally_id) {
+    if (!app->connected || app->is_destroyed) return;
+    PacketAssistRepair pkt = {
+        .type = PACKET_ASSIST_REPAIR,
+        .ally_id = ally_id
+    };
+    enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
 
 void net_send_shoot(ClientApp *app, uint32_t now_ms) {

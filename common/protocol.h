@@ -25,7 +25,9 @@ typedef enum {
     PACKET_STATE_REPORT,  // Клиент -> Сервер: реперные координаты и состояние своего танка
     PACKET_INTEL_UPDATE,  // Сервер -> Клиент: отфильтрованный список видимых целей и союзников на связи
     PACKET_SHOOT,         // Клиент -> Сервер: выстрел из орудия
-    PACKET_COMBAT_EVENT   // Сервер -> Клиент: результат попадания (рикошет, пробитие, контузия)
+    PACKET_COMBAT_EVENT,  // Сервер -> Клиент: результат попадания (рикошет, пробитие, контузия)
+    PACKET_ASSIST_REPAIR, // Клиент -> Сервер: полевая помощь поврежденному союзнику рядом
+    PACKET_REWARD_UPDATE  // Сервер -> Клиент: обновление очков достижений и опыта экипажа
 } PacketType;
 
 // Флаги состояния танка (битовая маска для экономии трафика)
@@ -131,6 +133,20 @@ typedef struct {
     uint8_t hit_post;         // Задетый пост экипажа (CrewPostType или 255)
     bool target_destroyed;    // true, если танк уничтожен
 } PacketCombatEvent;
+
+// 7. Запрос на оказание полевой помощи ближайшему союзнику (Клиент -> Сервер, Reliable)
+typedef struct {
+    uint8_t type;         // PACKET_ASSIST_REPAIR
+    uint8_t ally_id;      // ID союзника рядом (< 15 м)
+} PacketAssistRepair;
+
+// 8. Начисление очков достижений и опыта (Сервер -> Клиент, Reliable)
+typedef struct {
+    uint8_t type;              // PACKET_REWARD_UPDATE
+    uint32_t total_score;      // Накопленные очки достижений в текущей сессии
+    uint32_t last_delta;       // Сколько начислено только что
+    uint8_t reason;            // 1 = уничтожение врага (от стоимости), 2 = помощь союзнику
+} PacketRewardUpdate;
 
 #pragma pack(pop)
 
