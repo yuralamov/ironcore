@@ -106,7 +106,7 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
             app->turret_yaw = angle_norm(app->turret_yaw - hull_turn);
         }
 
-        int32_t max_fwd = (int32_t)(14000.0f * mob_factor);
+        int32_t max_fwd = (int32_t)((float)app->max_speed_mm_s * mob_factor);
         if (IsKeyDown(KEY_W)) {
             app->speed_mm_s += (int32_t)(8000.0f * mob_factor * dt);
             if (app->speed_mm_s > max_fwd) app->speed_mm_s = max_fwd;

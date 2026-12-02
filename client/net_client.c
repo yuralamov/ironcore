@@ -37,6 +37,12 @@ void net_update(ClientApp *app, uint32_t now_ms) {
         switch (event.type) {
             case ENET_EVENT_TYPE_CONNECT:
                 app->connected = true;
+                PacketJoinConfig cfg = {
+                    .type = PACKET_JOIN_CONFIG,
+                    .chassis_id = app->req_chassis_id
+                };
+                memcpy(cfg.installed_mods, app->req_mods, sizeof(cfg.installed_mods));
+                enet_peer_send(app->peer, 0, enet_packet_create(&cfg, sizeof(cfg), ENET_PACKET_FLAG_RELIABLE));
                 printf("[NET] Connected to server!\n");
                 break;
 
@@ -48,7 +54,16 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         PacketWelcome *w = (PacketWelcome *)event.packet->data;
                         app->my_id = w->player_id;
                         app->my_team = w->team_id;
-                        printf("[NET] Welcome! ID: %u, Team: %u\n", app->my_id, app->my_team);
+                        app->max_speed_mm_s = w->max_speed_mm_s;
+                        app->vision_range_mm = w->vision_range_mm;
+                        app->radio_range_mm = w->radio_range_mm;
+                        app->max_fuel_l = w->fuel_capacity_l;
+                        app->fuel_ml = (uint32_t)w->fuel_capacity_l * 1000;
+                        app->vehicle_value = w->total_value;
+                        app->warn_flags = w->warn_flags;
+                        printf("[NET] Welcome! ID:%u | MaxSpeed:%d km/h | Vision:%um | Radio:%um | Value:%u\n",
+                               app->my_id, (app->max_speed_mm_s * 36) / 10000,
+                               app->vision_range_mm / 1000, app->radio_range_mm / 1000, app->vehicle_value);
                     } else if (type == PACKET_INTEL_UPDATE && event.packet->dataLength >= 6) {
                         PacketIntelUpdate *intel = (PacketIntelUpdate *)event.packet->data;
                         for (uint8_t i = 0; i < intel->contact_count; i++) {

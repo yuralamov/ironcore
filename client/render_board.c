@@ -92,13 +92,34 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     Vector2 barrel_end = { me_scr.x + cosf(rad) * 20.0f, me_scr.y + sinf(rad) * 20.0f };
     DrawLineEx(me_scr, barrel_end, 3.0f, BLACK);
 
+    // Круг дальности радиосвязи из реальных ТТХ машины
+    float radio_px = ((float)app->radio_range_mm / METER_MM) * PIXELS_PER_METER;
+    DrawCircleLines((int)me_scr.x, (int)me_scr.y, radio_px, (Color){ 40, 100, 180, 90 });
+
+    // Сектор обзора с учетом оптики и эффективности командира
+    float cmd_eff = app->crew.posts[POST_COMMANDER].efficiency / 100.0f;
+    float base_vis_m = (float)app->vision_range_mm / METER_MM;
+    float view_range = (app->commander_exposed ? base_vis_m * 1.75f : base_vis_m) * cmd_eff * PIXELS_PER_METER;
+
     // Панель телеметрии (HUD)
     DrawRectangle(10, 10, 440, 235, (Color){ 30, 35, 30, 220 });
     DrawText(TextFormat("ID: %u | Team: %u | Hull HP: %u%% | Concussion: %u%%",
              app->my_id, app->my_team, app->condition_pct, app->crew.concussion_pct), 20, 18, 16,
              app->is_destroyed ? RED : RAYWHITE);
-    DrawText(TextFormat("Pos: (%d, %d) m | Speed: %d km/h | Fuel: %u L",
-             app->pos.x / 1000, app->pos.y / 1000, (app->speed_mm_s * 36) / 10000, app->fuel_ml / 1000), 20, 40, 15, LIGHTGRAY);
+    DrawText(TextFormat("Pos: (%d,%d)m | Spd: %d/%d km/h | Fuel: %u/%u L",
+             app->pos.x / 1000, app->pos.y / 1000,
+             (app->speed_mm_s * 36) / 10000, (app->max_speed_mm_s * 36) / 10000,
+             app->fuel_ml / 1000, app->max_fuel_l), 20, 40, 15, LIGHTGRAY);
+
+    if (app->warn_flags != 0) {
+        DrawText(TextFormat("WARN: %s %s (Value: %u)",
+                 (app->warn_flags & 1) ? "[OVERWEIGHT]" : "",
+                 (app->warn_flags & 2) ? "[LOW POWER]" : "",
+                 app->vehicle_value), 20, 188, 15, RED);
+    } else {
+        DrawText(TextFormat("Vehicle Value: %u pts | Engine [R]: %s",
+                 app->vehicle_value, app->engine_running ? "ON" : "OFF"), 20, 188, 15, LIME);
+    }
 
     // Статус 4 постов экипажа
     DrawText(TextFormat("CREW EFF -> CMD:%u%% (Delay:%ums) | GUN:%u%% | LDR:%u%% | DRV:%u%%",

@@ -63,6 +63,18 @@ typedef struct {
     Vec2i last_impact_pos;
     uint32_t last_impact_ms;
     char combat_status_msg[64]; // Текст последнего события для HUD (размер массива 64!)
+    
+    // Выбранная при запуске конфигурация (отправляется на сервер при входе)
+    uint16_t req_chassis_id;
+    uint16_t req_mods[MAX_EQUIPPED_MODS];
+
+    // Реальные расчетные ТТХ машины, полученные от сервера в PacketWelcome
+    int32_t max_speed_mm_s;
+    uint32_t vision_range_mm;
+    uint32_t radio_range_mm;
+    uint16_t max_fuel_l;
+    uint32_t vehicle_value;
+    uint8_t warn_flags; // Бит 0: перегруз подвески, Бит 1: нехватка энергии генератора
 } ClientApp;
 
 // Функции сетевого модуля (net_client.c)
