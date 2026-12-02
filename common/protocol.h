@@ -27,7 +27,8 @@ typedef enum {
     PACKET_SHOOT,         // Клиент -> Сервер: выстрел из орудия
     PACKET_COMBAT_EVENT,  // Сервер -> Клиент: результат попадания (рикошет, пробитие, контузия)
     PACKET_ASSIST_REPAIR, // Клиент -> Сервер: полевая помощь поврежденному союзнику рядом
-    PACKET_REWARD_UPDATE  // Сервер -> Клиент: обновление очков достижений и опыта экипажа
+    PACKET_REWARD_UPDATE, // Сервер -> Клиент: обновление очков достижений и опыта экипажа
+    PACKET_REPAIR_NOTIFY  // Сервер -> Клиент: уведомление о полученной полевой помощи от союзника
 } PacketType;
 
 // Флаги состояния танка (битовая маска для экономии трафика)
@@ -147,6 +148,14 @@ typedef struct {
     uint32_t last_delta;       // Сколько начислено только что
     uint8_t reason;            // 1 = уничтожение врага (от стоимости), 2 = помощь союзнику
 } PacketRewardUpdate;
+
+// 9. Уведомление об оказанной союзником полевой помощи (Сервер -> Клиент, Reliable)
+typedef struct {
+    uint8_t type;             // PACKET_REPAIR_NOTIFY
+    uint8_t helper_id;        // Кто помог
+    uint8_t new_condition_pct;// Обновленная исправность корпуса (0..100%)
+    uint8_t post_hp[POST_COUNT]; // Обновленное здоровье всех 4 постов экипажа
+} PacketRepairNotify;
 
 #pragma pack(pop)
 

@@ -49,6 +49,9 @@ void net_update(ClientApp *app, uint32_t now_ms) {
             }
 
             case ENET_EVENT_TYPE_RECEIVE:
+
+
+
                 if (event.packet->dataLength >= 1) {
                     uint8_t type = event.packet->data[0];
 
@@ -82,6 +85,17 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                             tc->condition_pct = c->condition_pct;
                             tc->last_seen_ms = now_ms;
                         }
+                    } else if (type == PACKET_REPAIR_NOTIFY && event.packet->dataLength == sizeof(PacketRepairNotify)) {
+                        PacketRepairNotify *rn = (PacketRepairNotify *)event.packet->data;
+                        app->condition_pct = rn->new_condition_pct;
+                        app->engine_damaged = false;
+                        app->fuel_leaking = false;
+                        for (int i = 0; i < POST_COUNT; i++) {
+                            app->crew.posts[i].health = rn->post_hp[i];
+                        }
+                        crew_recalculate_efficiency(&app->crew);
+                        snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                 "ASSISTED BY ALLY P%u! Hull HP: %u%%", rn->helper_id, app->condition_pct);
                     } else if (type == PACKET_COMBAT_EVENT && event.packet->dataLength == sizeof(PacketCombatEvent)) {
                         PacketCombatEvent *ev = (PacketCombatEvent *)event.packet->data;
                         app->has_impact_fx = true;

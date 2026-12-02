@@ -219,6 +219,12 @@ void combat_update_projectiles(ServerWorld *world) {
 }
 
 void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t ally_id) {
+    bool needs_help = (ally->condition_pct < 100);
+    for (int i = 0; i < POST_COUNT; i++) {
+        if (ally->crew.posts[i].health < 100) needs_help = true;
+    }
+    if (!needs_help) return;
+
     if (helper_id >= MAX_PLAYERS || ally_id >= MAX_PLAYERS || helper_id == ally_id) return;
     ServerPlayer *helper = &world->players[helper_id];
     ServerPlayer *ally = &world->players[ally_id];
@@ -235,6 +241,18 @@ void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t 
             }
         }
         crew_recalculate_efficiency(&ally->crew);
+        
+        // Уведомляем самого союзника, что его починили и подлечили
+        PacketRepairNotify rep_ntf = {
+            .type = PACKET_REPAIR_NOTIFY,
+            .helper_id = helper_id,
+            .new_condition_pct = ally->condition_pct
+        };
+        for (int i = 0; i < POST_COUNT; i++) {
+            rep_ntf.post_hp[i] = ally->crew.posts[i].health;
+        }
+        enet_peer_send(ally->peer, 0,
+                       enet_packet_create(&rep_ntf, sizeof(rep_ntf), ENET_PACKET_FLAG_RELIABLE));
 
         // Бонус за взаимопомощь (250 очков)
         uint32_t bonus = 250;
