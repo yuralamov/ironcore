@@ -32,14 +32,14 @@ void intel_broadcast_updates(ServerWorld *world) {
     // 1. Матрица прямого визуального обнаружения с учетом препятствий
     for (int i = 0; i < MAX_PLAYERS; i++) {
         ServerPlayer *obs = &world->players[i];
-        if (!obs->is_connected || !obs->has_reported) continue;
+        if (!obs->is_connected || !obs->has_reported || !obs->in_battle) continue;
 
         int32_t fov = (obs->state_flags & STATE_FLAG_COMMANDER_EXPOSED)
                       ? deg_to_angle(60) : deg_to_angle(30);
 
         for (int j = 0; j < MAX_PLAYERS; j++) {
             ServerPlayer *tgt = &world->players[j];
-            if (i == j || !tgt->is_connected || !tgt->has_reported) continue;
+            if (i == j || !tgt->is_connected || !tgt->has_reported || !tgt->in_battle) continue;
 
             uint32_t eff_range = calc_vision_range(world, obs, tgt);
             if (is_in_vision_cone(obs->pos, obs->turret_yaw, fov, eff_range, tgt->pos) &&
@@ -52,7 +52,7 @@ void intel_broadcast_updates(ServerWorld *world) {
     // 2. Формирование персональных пакетов разведки для каждого игрока
     for (int i = 0; i < MAX_PLAYERS; i++) {
         ServerPlayer *me = &world->players[i];
-        if (!me->is_connected) continue;
+        if (!me->is_connected || !me->in_battle) continue;
 
         PacketIntelUpdate pkt = {
             .type = PACKET_INTEL_UPDATE,
@@ -61,7 +61,7 @@ void intel_broadcast_updates(ServerWorld *world) {
 
         for (int j = 0; j < MAX_PLAYERS; j++) {
             ServerPlayer *other = &world->players[j];
-            if (i == j || !other->is_connected || !other->has_reported) continue;
+            if (i == j || !other->is_connected || !other->has_reported || !other->in_battle) continue;
 
             uint8_t source = 0;
             if (direct_sight[i][j]) {

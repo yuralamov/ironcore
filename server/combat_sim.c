@@ -63,11 +63,11 @@ static void combat_check_tank_collisions(ServerWorld *world) {
 
     for (int i = 0; i < MAX_PLAYERS; i++) {
         ServerPlayer *a = &world->players[i];
-        if (!a->is_connected || !a->has_reported || a->crew.posts[POST_COMMANDER].health == 0) continue;
+        if (!a->is_connected || !a->has_reported || !a->in_battle || a->crew.posts[POST_COMMANDER].health == 0) continue;
 
         for (int j = i + 1; j < MAX_PLAYERS; j++) {
             ServerPlayer *b = &world->players[j];
-            if (!b->is_connected || !b->has_reported || b->crew.posts[POST_COMMANDER].health == 0) continue;
+            if (!b->is_connected || !b->has_reported || !b->in_battle || b->crew.posts[POST_COMMANDER].health == 0) continue;
 
             // Антиспам: не чаще 1 удара в секунду (30 тиков) между одной парой
             if (world->current_tick - last_ram_tick[i][j] < TICK_RATE) continue;
@@ -142,7 +142,7 @@ void combat_update_projectiles(ServerWorld *world) {
         bool hit_tank = false;
         for (int t = 0; t < MAX_PLAYERS; t++) {
             ServerPlayer *tgt = &world->players[t];
-            if (t == pr->shooter_id || !tgt->is_connected || !tgt->has_reported) continue;
+            if (t == pr->shooter_id || !tgt->is_connected || !tgt->has_reported || !tgt->in_battle) continue;
             if (tgt->crew.posts[POST_COMMANDER].health == 0) continue;
 
             ObstacleBox tank_box = {

@@ -127,7 +127,15 @@ int main(void) {
                     uint8_t id = (uint8_t)event.peer->incomingPeerID;
                     if (event.packet->dataLength >= 1 && world.players[id].is_connected) {
                         uint8_t type = event.packet->data[0];
-                        if (type == PACKET_JOIN_CONFIG && event.packet->dataLength == sizeof(PacketJoinConfig)) {
+                        if (type == PACKET_LOGIN && event.packet->dataLength == sizeof(PacketLogin)) {
+                            PacketLogin *lg = (PacketLogin *)event.packet->data;
+                            hangar_handle_login(&world, &world.players[id], lg->callsign);
+                            send_welcome_with_stats(&world, &world.players[id]);
+                        } else if (type == PACKET_HANGAR_ACTION && event.packet->dataLength == sizeof(PacketHangarAction)) {
+                            PacketHangarAction *ha = (PacketHangarAction *)event.packet->data;
+                            hangar_handle_action(&world, &world.players[id], ha->action, ha->param);
+                            send_welcome_with_stats(&world, &world.players[id]);
+                        } else if (type == PACKET_JOIN_CONFIG && event.packet->dataLength == sizeof(PacketJoinConfig)) {
                             PacketJoinConfig *cfg = (PacketJoinConfig *)event.packet->data;
                             apply_vehicle_config(&world, &world.players[id], cfg->chassis_id, cfg->installed_mods, MAX_EQUIPPED_MODS);
                             send_welcome_with_stats(&world, &world.players[id]);

@@ -36,6 +36,7 @@ typedef struct {
     AssembledTankStats tank_stats;
     uint32_t session_score;
     PlayerDbRecord db_profile;
+    bool in_battle;
 } ServerPlayer;
 
 typedef struct {
@@ -74,5 +75,10 @@ void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t 
 
 // Функция самолечения
 void combat_handle_self_repair(ServerWorld *world, uint8_t player_id);
+
+// Функции ангара
+void hangar_send_sync(ServerPlayer *p, const char *msg);
+void hangar_handle_login(ServerWorld *world, ServerPlayer *p, const char *callsign);
+void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, uint16_t param);
 
 #endif // IRONCORE_SERVER_STATE_H

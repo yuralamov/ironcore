@@ -18,6 +18,15 @@ typedef enum {
     TEAM_BRAVO = 2
 } TeamId;
 
+// Коды действий в ангаре
+typedef enum {
+    HANGAR_ACT_BUY_CHASSIS   = 1, // Купить и активировать шасси (param = chassis_id)
+    HANGAR_ACT_BUY_MODULE    = 2, // Купить и установить модуль в свободный слот (param = module_id)
+    HANGAR_ACT_UNEQUIP_SLOT  = 3, // Снять модуль из слота (param = slot_idx 0..5)
+    HANGAR_ACT_ENTER_BATTLE  = 4, // Выехать из ангара в бой
+    HANGAR_ACT_RETURN_HANGAR = 5  // Вернуться из боя в ангар (сохранить прогресс)
+} HangarActionType;
+
 // Типы сетевых пакетов
 typedef enum {
     PACKET_WELCOME = 1,   // Сервер -> Клиент: подтверждение входа и собранные ТТХ машины
@@ -31,6 +40,9 @@ typedef enum {
     PACKET_REWARD_UPDATE, // Сервер -> Клиент: обновление очков достижений и опыта экипажа
     PACKET_REPAIR_NOTIFY, // Сервер -> Клиент: уведомление о полученной полевой помощи от союзника
     PACKET_SELF_REPAIR,   // Клиент -> Сервер: завершение цикла полевого ремонта (клавиша H)
+    PACKET_LOGIN,         // Клиент -> Сервер: вход по позывному (callsign)
+    PACKET_HANGAR_ACTION, // Клиент -> Сервер: действие в ангаре (купить/надеть/снять/в бой)
+    PACKET_HANGAR_SYNC    // Сервер -> Клиент: актуальное состояние ангара, банка и модулей
 } PacketType;
 
 // Флаги состояния танка (битовая маска для экономии трафика)
@@ -165,6 +177,33 @@ typedef struct {
 typedef struct {
     uint8_t type;         // PACKET_SELF_REPAIR
 } PacketSelfRepair;
+
+// 11. Авторизация по позывному (Клиент -> Сервер, Reliable)
+typedef struct {
+    uint8_t type;         // PACKET_LOGIN
+    char callsign[32];    // Позывной игрока
+} PacketLogin;
+
+// 12. Действие игрока в Ангаре (Клиент -> Сервер, Reliable)
+typedef struct {
+    uint8_t type;         // PACKET_HANGAR_ACTION
+    uint8_t action;       // HangarActionType
+    uint16_t param;       // ID шасси, ID модуля или номер слота
+} PacketHangarAction;
+
+// 13. Синхронизация состояния Ангара (Сервер -> Клиент, Reliable)
+typedef struct {
+    uint8_t type;                              // PACKET_HANGAR_SYNC
+    char callsign[32];
+    uint32_t bank_score;
+    uint32_t crew_xp;
+    uint16_t active_chassis_id;
+    uint16_t equipped_mods[MAX_EQUIPPED_MODS];
+    uint8_t vehicle_condition;
+    uint8_t crew_med_status;
+    bool in_battle;                            // true = в бою, false = в ангаре
+    char status_msg[64];                       // Сообщение о результате сделки / допуска
+} PacketHangarSync;
 
 #pragma pack(pop)
 
