@@ -117,7 +117,7 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     DrawLineEx(me_scr, barrel_end, 3.0f, BLACK);
 
     // Панель телеметрии (HUD)
-    DrawRectangle(10, 10, 440, 215, (Color){ 30, 35, 30, 220 });
+    DrawRectangle(10, 10, 440, 235, (Color){ 30, 35, 30, 220 });
     DrawText(TextFormat("ID:%u | HP:%u%% | Conc:%u%% | Bank:%u (+%u)",
              app->my_id, app->condition_pct, app->crew.concussion_pct,
              app->bank_score, app->session_score),
@@ -128,6 +128,17 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
              (app->speed_mm_s * 36) / 10000, (app->max_speed_mm_s * 36) / 10000,
              app->fuel_ml / 1000, app->max_fuel_l,
              app->fuel_leaking ? " [LEAK!]" : ""), 20, 40, 14, LIGHTGRAY);
+    SurfaceType surf = map_get_surface_at(&app->map, app->pos);
+    const char *surf_name = "PLOWED FIELD (70%)";
+    if (surf == SURFACE_ASPHALT)           surf_name = "ASPHALT ROAD (100%)";
+    else if (surf == SURFACE_DIRT_ROAD)    surf_name = "DIRT ROAD (85%)";
+    else if (surf == SURFACE_SHALLOW_FORD) surf_name = "SHALLOW FORD (45%)";
+    else if (surf == SURFACE_SWAMP)        surf_name = "SWAMP / BOG (25% - DANGER!)";
+    else if (surf == SURFACE_DEEP_WATER)   surf_name = "DEEP WATER (NEED OPVT!)";
+
+    DrawText(TextFormat("Surface: %s%s", surf_name, app->is_bogged_down ? " [STUCK! PRESS G]" : ""),
+             20, 212, 14, app->is_bogged_down ? RED : SKYBLUE);
+
     DrawText(TextFormat("CREW -> CMD:%u%% (%ums) | GUN:%u%% | LDR:%u%% | DRV:%u%%",
              app->crew.posts[POST_COMMANDER].efficiency, crew_get_command_delay_ms(&app->crew),
              app->crew.posts[POST_GUNNER].efficiency,

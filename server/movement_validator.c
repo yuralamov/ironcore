@@ -100,9 +100,9 @@ bool movement_validate_report(ServerWorld *world, ServerPlayer *p, const PacketS
         return false;
     }
 
-    if (surf == SURFACE_SWAMP && dist_moved_mm > 200) {
-        // Вероятность увязнуть в болоте на каждом тике (~1.5% для обычного танка, ~4% для перегруженного)
-        uint32_t bog_chance = p->tank_stats.is_overweight ? 40 : 15; // из 1000
+    if (surf == SURFACE_SWAMP && dist_moved_mm > 150) {
+        // 8% шанс за тик для обычного танка (~1 сек езды), 20% для перегруженного
+        uint32_t bog_chance = p->tank_stats.is_overweight ? 200 : 80;
         if ((xorshift32(&world->battle_seed) % 1000) < bog_chance) {
             p->is_bogged_down = true;
             p->speed_mm_s = 0;
