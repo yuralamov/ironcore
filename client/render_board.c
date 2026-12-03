@@ -132,7 +132,7 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     DrawText(TextFormat("Last Event: %s",
              (app->combat_status_msg[0] != '\0') ? app->combat_status_msg : "None"), 20, 114, 15, SKYBLUE);
     DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire | H: Self-Repair | F: Assist Ally", 20, 142, 13, GREEN);
-    DrawText("1/2: AP/HE | E: Hatch | C: Camo | R: Engine", 20, 164, 14, GREEN);
+    DrawText("1/2: AP/HE | E: Hatch | C: Camo | R: Engine | B: Return Hangar", 20, 164, 13, GREEN);
 
     if (app->warn_flags != 0) {
         DrawText(TextFormat("WARN: %s %s (Value: %u)",

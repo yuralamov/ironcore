@@ -80,6 +80,15 @@ typedef struct {
     uint32_t vehicle_value;
     uint8_t warn_flags; // Бит 0: перегруз подвески, Бит 1: нехватка энергии генератора
     uint32_t bank_score;
+    
+    // Профиль и состояние Ангара
+    char callsign[32];
+    bool in_battle;
+    uint32_t crew_xp;
+    uint16_t active_chassis_id;
+    uint16_t equipped_mods[MAX_EQUIPPED_MODS];
+    uint8_t crew_med_status;
+    char hangar_msg[64];
 } ClientApp;
 
 // Функции сетевого модуля (net_client.c)
@@ -101,5 +110,9 @@ void net_send_assist_repair(ClientApp *app, uint8_t ally_id);
 
 // Функция самолечения
 void net_send_self_repair(ClientApp *app);
+
+// Функции ангара
+void net_send_hangar_action(ClientApp *app, uint8_t action, uint16_t param);
+void render_hangar_screen(ClientApp *app);
 
 #endif // IRONCORE_CLIENT_STATE_H

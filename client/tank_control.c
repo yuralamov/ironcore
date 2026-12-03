@@ -5,6 +5,10 @@
 #include "client_state.h"
 
 void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
+    if (IsKeyPressed(KEY_B)) {
+        net_send_hangar_action(app, HANGAR_ACT_RETURN_HANGAR, 0);
+        return;
+    }
     if (app->is_destroyed) {
         app->speed_mm_s = 0;
         return;

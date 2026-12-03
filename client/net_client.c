@@ -37,21 +37,14 @@ void net_update(ClientApp *app, uint32_t now_ms) {
         switch (event.type) {
             case ENET_EVENT_TYPE_CONNECT: {
                 app->connected = true;
-                printf("[NET] Connected to server!\n");
+                printf("[NET] Connected to server! Logging in as '%s'...\n", app->callsign);
 
-                PacketJoinConfig cfg = {
-                    .type = PACKET_JOIN_CONFIG,
-                    .chassis_id = app->req_chassis_id
-                };
-                memcpy(cfg.installed_mods, app->req_mods, sizeof(cfg.installed_mods));
-                enet_peer_send(app->peer, 0, enet_packet_create(&cfg, sizeof(cfg), ENET_PACKET_FLAG_RELIABLE));
+                PacketLogin lg = { .type = PACKET_LOGIN };
+                snprintf(lg.callsign, sizeof(lg.callsign), "%s", app->callsign);
+                enet_peer_send(app->peer, 0, enet_packet_create(&lg, sizeof(lg), ENET_PACKET_FLAG_RELIABLE));
                 break;
             }
-
             case ENET_EVENT_TYPE_RECEIVE:
-
-
-
                 if (event.packet->dataLength >= 1) {
                     uint8_t type = event.packet->data[0];
 
@@ -170,6 +163,24 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                             snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
                                      "ALLY ASSISTED! +%u PTS (Total: %u)", rew->last_delta, rew->total_score);
                         }
+                    } else if (type == PACKET_HANGAR_SYNC && event.packet->dataLength == sizeof(PacketHangarSync)) {
+                        PacketHangarSync *hs = (PacketHangarSync *)event.packet->data;
+                        snprintf(app->callsign, sizeof(app->callsign), "%s", hs->callsign);
+                        app->bank_score = hs->bank_score;
+                        app->crew_xp = hs->crew_xp;
+                        app->active_chassis_id = hs->active_chassis_id;
+                        memcpy(app->equipped_mods, hs->equipped_mods, sizeof(app->equipped_mods));
+                        app->condition_pct = hs->vehicle_condition;
+                        app->crew_med_status = hs->crew_med_status;
+                        app->in_battle = hs->in_battle;
+                        snprintf(app->hangar_msg, sizeof(app->hangar_msg), "%s", hs->status_msg);
+
+                        if (app->in_battle) {
+                            app->is_destroyed = false;
+                            app->engine_damaged = false;
+                            app->fuel_leaking = false;
+                            crew_init_healthy(&app->crew);
+                        }
                     }
                 }
                 enet_packet_destroy(event.packet);
@@ -185,7 +196,7 @@ void net_update(ClientApp *app, uint32_t now_ms) {
         }
     }
 
-    if (app->connected && (now_ms - app->last_net_time >= (1000 / TICK_RATE))) {
+    if (app->connected && app->in_battle && (now_ms - app->last_net_time >= (1000 / TICK_RATE))) {
         app->last_net_time = now_ms;
         app->client_tick++;
 
@@ -242,5 +253,16 @@ void net_shutdown(ClientApp *app) {
 void net_send_self_repair(ClientApp *app) {
     if (!app->connected || app->is_destroyed) return;
     PacketSelfRepair pkt = { .type = PACKET_SELF_REPAIR };
+    enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
+}
+
+// Функция отправки действий
+void net_send_hangar_action(ClientApp *app, uint8_t action, uint16_t param) {
+    if (!app->connected) return;
+    PacketHangarAction pkt = {
+        .type = PACKET_HANGAR_ACTION,
+        .action = action,
+        .param = param
+    };
     enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
