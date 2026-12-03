@@ -37,9 +37,6 @@ void logger_log(LogLevel level, const char *fmt, ...) {
         strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", tm_info);
     }
 
-    char time_buf[32];
-    strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", &tm_info);
-
     char msg_buf[512];
     va_list args;
     va_start(args, fmt);
