@@ -31,8 +31,11 @@ bool logger_init(const char *filepath) {
 
 void logger_log(LogLevel level, const char *fmt, ...) {
     time_t now = time(NULL);
-    struct tm tm_info;
-    localtime_r(&now, &tm_info);
+    struct tm *tm_info = localtime(&now);
+    char time_buf[32];
+    if (tm_info) {
+        strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", tm_info);
+    }
 
     char time_buf[32];
     strftime(time_buf, sizeof(time_buf), "%Y-%m-%d %H:%M:%S", &tm_info);

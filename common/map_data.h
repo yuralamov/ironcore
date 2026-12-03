@@ -40,6 +40,8 @@ typedef struct {
 } SurfaceZone;
 
 typedef struct {
+    int32_t half_width_mm;
+    int32_t half_height_mm;
     uint8_t obstacle_count;
     ObstacleBox obstacles[MAX_OBSTACLES];
     uint8_t cover_count;
