@@ -23,9 +23,23 @@ typedef struct {
     uint8_t camo_bonus_pct; // На сколько % снижается дальность обнаружения (например, 40%)
 } CoverZone;
 
+#define MAX_SURFACE_ZONES 24
+
+typedef enum {
+    SURFACE_PLOWED_FIELD = 1,
+    SURFACE_ASPHALT      = 2,
+    SURFACE_DIRT_ROAD    = 3,
+    SURFACE_SWAMP        = 4,
+    SURFACE_SHALLOW_FORD = 5,
+    SURFACE_DEEP_WATER   = 6
+} SurfaceType;
+
 typedef struct {
-    int32_t half_width_mm;
-    int32_t half_height_mm;
+    SurfaceType type;
+    ObstacleBox area;
+} SurfaceZone;
+
+typedef struct {
     uint8_t obstacle_count;
     ObstacleBox obstacles[MAX_OBSTACLES];
     uint8_t cover_count;
@@ -210,21 +224,5 @@ static inline int32_t map_get_mobility_factor_pct(const BattleMap *map, Vec2i po
     if (factor > 125) factor = 125;
     return factor;
 }
-
-#define MAX_SURFACE_ZONES 24
-
-typedef enum {
-    SURFACE_PLOWED_FIELD = 1, // Пашня / целина (база: 70% скорости)
-    SURFACE_ASPHALT      = 2, // Асфальт / шоссе (100% скорости)
-    SURFACE_DIRT_ROAD    = 3, // Грунтовая дорога (85% скорости)
-    SURFACE_SWAMP        = 4, // Болото (25% скорости, риск увязнуть)
-    SURFACE_SHALLOW_FORD = 5, // Брод / мелководье (45% скорости, проходим)
-    SURFACE_DEEP_WATER   = 6  // Глубокая вода (нужен ОПВТ / амфибия)
-} SurfaceType;
-
-typedef struct {
-    SurfaceType type;
-    ObstacleBox area; // Прямоугольник зоны грунта/воды на карте
-} SurfaceZone;
 
 #endif // IRONCORE_MAP_DATA_H
