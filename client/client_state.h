@@ -61,6 +61,7 @@ typedef struct {
     bool is_destroyed;          // true, если танк уничтожен
     bool engine_damaged; // Критическое повреждение двигателя/трансмиссии
     bool fuel_leaking;   // Пробит топливный бак (утечка топлива)
+    bool is_bogged_down;
 
     // Визуальный эффект последнего попадания на карте
     bool has_impact_fx;
@@ -114,5 +115,8 @@ void net_send_self_repair(ClientApp *app);
 // Функции ангара
 void net_send_hangar_action(ClientApp *app, uint8_t action, uint16_t param);
 void render_hangar_screen(ClientApp *app);
+
+// Функции лебедки
+void net_send_winch_pull(ClientApp *app);
 
 #endif // IRONCORE_CLIENT_STATE_H

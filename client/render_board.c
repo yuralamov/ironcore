@@ -26,6 +26,22 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     DrawCircleLines(SCREEN_W / 2, SCREEN_H / 2, 180, (Color){ 165, 120, 80, 140 });
     DrawCircleLines(SCREEN_W / 2, SCREEN_H / 2, 280, (Color){ 165, 120, 80, 140 });
 
+    // Отрисовка грунтов и водных преград (шоссе, река, брод, болото)
+    for (uint8_t i = 0; i < app->map.surface_count; i++) {
+        SurfaceZone *sz = &app->map.surfaces[i];
+        Vector2 tl = world_to_screen((Vec2i){ sz->area.min_x, sz->area.max_y });
+        int w = (int)(((float)(sz->area.max_x - sz->area.min_x) / METER_MM) * PIXELS_PER_METER);
+        int h = (int)(((float)(sz->area.max_y - sz->area.min_y) / METER_MM) * PIXELS_PER_METER);
+
+        Color col = BLANK;
+        if (sz->type == SURFACE_ASPHALT)           col = (Color){ 90, 90, 95, 180 };    // Серый асфальт
+        else if (sz->type == SURFACE_DEEP_WATER)   col = (Color){ 40, 110, 200, 170 };  // Синяя глубокая река
+        else if (sz->type == SURFACE_SHALLOW_FORD) col = (Color){ 110, 185, 220, 210 }; // Светлый брод
+        else if (sz->type == SURFACE_SWAMP)        col = (Color){ 105, 115, 55, 150 };  // Болотная топь
+
+        if (col.a > 0) DrawRectangle((int)tl.x, (int)tl.y, w, h, col);
+    }
+
     // Лесные массивы (зоны маскировки)
     for (uint8_t i = 0; i < app->map.cover_count; i++) {
         CoverZone *cz = &app->map.covers[i];
@@ -131,7 +147,7 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
 
     DrawText(TextFormat("Last Event: %s",
              (app->combat_status_msg[0] != '\0') ? app->combat_status_msg : "None"), 20, 114, 15, SKYBLUE);
-    DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire | H: Self-Repair | F: Assist Ally", 20, 142, 13, GREEN);
+    DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire | H: Repair | F: Assist | G: Winch", 20, 142, 12, GREEN);
     DrawText("1/2: AP/HE | E: Hatch | C: Camo | R: Engine | B: Return Hangar", 20, 164, 13, GREEN);
 
     if (app->warn_flags != 0) {

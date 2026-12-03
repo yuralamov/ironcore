@@ -9,6 +9,12 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         net_send_hangar_action(app, HANGAR_ACT_RETURN_HANGAR, 0);
         return;
     }
+    
+    // Самовытягивание лебедкой по клавише G (если увязли в болоте)
+    if (IsKeyPressed(KEY_G) && app->is_bogged_down) {
+        net_send_winch_pull(app);
+    }
+    
     if (app->is_destroyed) {
         app->speed_mm_s = 0;
         return;
@@ -123,7 +129,7 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     if (IsKeyDown(KEY_RIGHT)) app->turret_yaw = angle_norm(app->turret_yaw - turret_turn);
 
     // 5. Движение корпуса с учетом уклона холмов, леса и повреждений двигателя
-    if (app->engine_running && app->fuel_ml > 0) {
+    if (app->engine_running && app->fuel_ml > 0 && !app->is_bogged_down) {
         float terrain_factor = map_get_mobility_factor_pct(&app->map, app->pos, app->hull_yaw, app->speed_mm_s) / 100.0f;
         float eng_factor = app->engine_damaged ? 0.5f : 1.0f;
         float mob_factor = driver_eff * eng_factor * terrain_factor * (0.4f + 0.6f * (app->condition_pct / 100.0f));

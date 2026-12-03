@@ -19,6 +19,8 @@ void render_hangar_screen(ClientApp *app) {
     if (IsKeyPressed(KEY_FOUR))  net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 4); // Thermal Gen2 (1100)
     if (IsKeyPressed(KEY_FIVE))  net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 5); // SatCom (1200)
     if (IsKeyPressed(KEY_SIX))   net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 6); // APU Generator (500)
+    if (IsKeyPressed(KEY_SEVEN)) net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 7); // OPVT Snorkel (350)
+    if (IsKeyPressed(KEY_EIGHT)) net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 8); // Heavy Winch (600)
 
     // Демонтаж модулей со слотов (80% возврат): клавиши Q, W, E, R, T, Y
     if (IsKeyPressed(KEY_Q)) net_send_hangar_action(app, HANGAR_ACT_UNEQUIP_SLOT, 0);
@@ -62,11 +64,15 @@ void render_hangar_screen(ClientApp *app) {
 
     DrawText("INSTALLED MODULE SLOTS (Unequip 80% refund: Q, W, E, R, T, Y):", 40, 260, 15, ORANGE);
     const char *slot_keys[6] = { "Q", "W", "E", "R", "T", "Y" };
-    const char *mod_names[7] = { "Empty", "V-2 Boosted Engine", "Reinforced Torsion Bars",
-                                 "Kontakt-1 ERA Kit", "Thermal Imager Gen2", "SatCom Terminal", "APU Generator" };
+    const char *mod_names[9] = {
+        "Empty", "V-2 Boosted Engine", "Reinforced Torsion Bars",
+        "Kontakt-1 ERA Kit", "Thermal Imager Gen2", "SatCom Terminal",
+        "APU Generator", "OPVT Snorkel Kit", "Heavy Recovery Winch"
+    };
+
     for (int i = 0; i < MAX_EQUIPPED_MODS; i++) {
         uint16_t mid = app->equipped_mods[i];
-        const char *mname = (mid <= 6) ? mod_names[mid] : "Custom Module";
+        const char *mname = (mid <= 8) ? mod_names[mid] : "Custom Module";
         DrawText(TextFormat("[%s] Slot %d: %s", slot_keys[i], i + 1, mname),
                  50, 290 + i * 28, 16, (mid > 0) ? RAYWHITE : GRAY);
     }
@@ -85,6 +91,8 @@ void render_hangar_screen(ClientApp *app) {
     DrawText("[4] Thermal Imager Gen2 (+450m, 450W)     - 1100 pts", 630, 378, 15, RAYWHITE);
     DrawText("[5] SatCom Terminal (+3500m, 600W)        - 1200 pts", 630, 404, 15, RAYWHITE);
     DrawText("[6] APU Generator (+1500W Power)          - 500 pts", 630, 430, 15, RAYWHITE);
+    DrawText("[7] OPVT Snorkel Kit (Deep Water)         - 350 pts", 630, 456, 15, RAYWHITE);
+    DrawText("[8] Heavy Recovery Winch (Swamp/Tow)      - 600 pts", 630, 482, 15, RAYWHITE);
 
     // Нижняя панель статуса и кнопка выезда в бой
     DrawRectangle(20, 580, SCREEN_W - 40, 190, (Color){ 40, 46, 52, 255 });

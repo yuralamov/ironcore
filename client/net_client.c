@@ -181,6 +181,14 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                             app->fuel_leaking = false;
                             crew_init_healthy(&app->crew);
                         }
+                    } else if (type == PACKET_POSITION_CORRECTION && event.packet->dataLength == sizeof(PacketPositionCorrection)) {
+                        PacketPositionCorrection *pc = (PacketPositionCorrection *)event.packet->data;
+                        app->pos = pc->valid_pos;
+                        app->speed_mm_s = 0;
+                        app->is_bogged_down = (pc->status_flags & STATE_FLAG_BOGGED_DOWN) != 0;
+                        if (pc->reason[0] != '\0') {
+                            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "%s", pc->reason);
+                        }
                     }
                 }
                 enet_packet_destroy(event.packet);
@@ -264,5 +272,12 @@ void net_send_hangar_action(ClientApp *app, uint8_t action, uint16_t param) {
         .action = action,
         .param = param
     };
+    enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
+}
+
+// Функция отправки запроса на вытягивание лебедкой
+void net_send_winch_pull(ClientApp *app) {
+    if (!app->connected || app->is_destroyed) return;
+    PacketWinchPull pkt = { .type = PACKET_WINCH_PULL };
     enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
