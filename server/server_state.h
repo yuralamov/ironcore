@@ -37,6 +37,8 @@ typedef struct {
     uint32_t session_score;
     PlayerDbRecord db_profile;
     bool in_battle;
+    bool is_bogged_down;
+    uint32_t last_report_ms;
 } ServerPlayer;
 
 typedef struct {
@@ -80,5 +82,9 @@ void combat_handle_self_repair(ServerWorld *world, uint8_t player_id);
 void hangar_send_sync(ServerPlayer *p, const char *msg);
 void hangar_handle_login(ServerWorld *world, ServerPlayer *p, const char *callsign);
 void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, uint16_t param);
+
+// Функции валидатора
+bool movement_validate_report(ServerWorld *world, ServerPlayer *p, const PacketStateReport *rep, uint32_t now_ms);
+void movement_handle_winch_pull(ServerWorld *world, ServerPlayer *p);
 
 #endif // IRONCORE_SERVER_STATE_H

@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include "server_state.h"
+#include "logger.h"
 #include "../common/physics_collision.h"
 
 static void notify_combat_event(ServerWorld *world, const PacketCombatEvent *ev) {
@@ -16,27 +17,21 @@ static void notify_combat_event(ServerWorld *world, const PacketCombatEvent *ev)
     }
 }
 
-// Выбор поста экипажа исходя из реальной компоновки танка
 static uint8_t pick_post_by_zone(HitZone zone, uint32_t *rng) {
     uint32_t r = xorshift32(rng) % 100;
     switch (zone) {
-        case ZONE_HULL_FRONT:
-            return POST_DRIVER; // Мехвод сидит впереди в отделении управления
-        case ZONE_TURRET:
-            return (r < 45) ? POST_COMMANDER : POST_GUNNER; // Командир и наводчик в башне
-        case ZONE_HULL_SIDE:
-            return (r < 60) ? POST_LOADER : POST_GUNNER;    // Заряжающий и боеукладка в центре
+        case ZONE_HULL_FRONT: return POST_DRIVER;
+        case ZONE_TURRET:     return (r < 45) ? POST_COMMANDER : POST_GUNNER;
+        case ZONE_HULL_SIDE:  return (r < 60) ? POST_LOADER : POST_GUNNER;
         case ZONE_HULL_REAR:
-        default:
-            return 255; // В корме находится МТО (двигатель и баки), людей там нет
+        default:              return 255;
     }
 }
 
 void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t shell_type, int32_t aim_yaw) {
     ServerPlayer *shooter = &world->players[shooter_id];
-    if (!shooter->is_connected || !shooter->has_reported || shooter->crew.posts[POST_COMMANDER].health == 0) {
-        return;
-    }
+    if (!shooter->is_connected || !shooter->has_reported || !shooter->in_battle) return;
+    if (shooter->crew.posts[POST_COMMANDER].health == 0) return;
 
     for (int k = 0; k < MAX_PROJECTILES; k++) {
         ActiveProjectile *pr = &world->projectiles[k];
@@ -57,7 +52,6 @@ void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t she
     }
 }
 
-// Проверка импульсного тарана между парами танков
 static void combat_check_tank_collisions(ServerWorld *world) {
     static uint32_t last_ram_tick[MAX_PLAYERS][MAX_PLAYERS] = {0};
 
@@ -69,7 +63,6 @@ static void combat_check_tank_collisions(ServerWorld *world) {
             ServerPlayer *b = &world->players[j];
             if (!b->is_connected || !b->has_reported || !b->in_battle || b->crew.posts[POST_COMMANDER].health == 0) continue;
 
-            // Антиспам: не чаще 1 удара в секунду (30 тиков) между одной парой
             if (world->current_tick - last_ram_tick[i][j] < TICK_RATE) continue;
 
             uint32_t dist = vec2i_dist(a->pos, b->pos);
@@ -83,7 +76,6 @@ static void combat_check_tank_collisions(ServerWorld *world) {
                     last_ram_tick[i][j] = world->current_tick;
                     Vec2i mid = { (a->pos.x + b->pos.x) / 2, (a->pos.y + b->pos.y) / 2 };
 
-                    // Урон танку A
                     a->condition_pct = (a->condition_pct > ram.damage_a) ? (a->condition_pct - ram.damage_a) : 0;
                     crew_apply_hit(&a->crew, POST_DRIVER, ram.damage_a / 2, ram.concussion_a);
                     bool dead_a = (a->condition_pct == 0 || a->crew.posts[POST_COMMANDER].health == 0);
@@ -96,7 +88,6 @@ static void combat_check_tank_collisions(ServerWorld *world) {
                     };
                     notify_combat_event(world, &ev_a);
 
-                    // Урон танку B
                     b->condition_pct = (b->condition_pct > ram.damage_b) ? (b->condition_pct - ram.damage_b) : 0;
                     crew_apply_hit(&b->crew, POST_DRIVER, ram.damage_b / 2, ram.concussion_b);
                     bool dead_b = (b->condition_pct == 0 || b->crew.posts[POST_COMMANDER].health == 0);
@@ -109,7 +100,7 @@ static void combat_check_tank_collisions(ServerWorld *world) {
                     };
                     notify_combat_event(world, &ev_b);
 
-                    printf("[RAM] P%d <-> P%d | DmgA:%u DmgB:%u\n", i, j, ram.damage_a, ram.damage_b);
+                    logger_log(LOG_COMBAT, "Ramming P%d <-> P%d | DmgA:%u DmgB:%u", i, j, ram.damage_a, ram.damage_b);
                 }
             }
         }
@@ -179,8 +170,8 @@ void combat_update_projectiles(ServerWorld *world) {
                 crew_apply_hit(&tgt->crew, hit_post, post_dmg, hr.concussion_power);
                 bool destroyed = (tgt->crew.posts[POST_COMMANDER].health == 0 || tgt->condition_pct == 0);
 
-                printf("[COMBAT] P%u->P%u | Zone:%u | Pen:%u/%u | Flags:0x%X | Dead:%d\n",
-                       pr->shooter_id, t, hr.hit_zone, hr.actual_pen_mm, hr.effective_armor_mm, cflags, destroyed);
+                logger_log(LOG_COMBAT, "P%u -> P%u | Zone:%u | Pen:%u/%u | Flags:0x%X | Dead:%d",
+                           pr->shooter_id, t, hr.hit_zone, hr.actual_pen_mm, hr.effective_armor_mm, cflags, destroyed);
 
                 PacketCombatEvent ev = {
                     .type = PACKET_COMBAT_EVENT, .shooter_id = pr->shooter_id, .target_id = (uint8_t)t,
@@ -190,7 +181,7 @@ void combat_update_projectiles(ServerWorld *world) {
                     .internal_damage = hr.internal_damage, .hit_post = hit_post, .target_destroyed = destroyed
                 };
                 notify_combat_event(world, &ev);
-                
+
                 if (destroyed && pr->shooter_team != tgt->team_id) {
                     uint32_t reward = tgt->tank_stats.total_value;
                     world->players[pr->shooter_id].session_score += reward;
@@ -202,10 +193,9 @@ void combat_update_projectiles(ServerWorld *world) {
                     };
                     enet_peer_send(world->players[pr->shooter_id].peer, 0,
                                    enet_packet_create(&rew, sizeof(rew), ENET_PACKET_FLAG_RELIABLE));
-                    printf("[REWARD] P%u earned +%u pts for destroying P%u (Value: %u)\n",
-                           pr->shooter_id, reward, t, reward);
+                    logger_log(LOG_INFO, "P%u earned +%u pts for destroying P%u", pr->shooter_id, reward, t);
                 }
-                
+
                 pr->active = false;
                 hit_tank = true;
                 break;
@@ -222,17 +212,28 @@ void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t 
     if (helper_id >= MAX_PLAYERS || ally_id >= MAX_PLAYERS || helper_id == ally_id) return;
     ServerPlayer *helper = &world->players[helper_id];
     ServerPlayer *ally = &world->players[ally_id];
-    if (!helper->is_connected || !ally->is_connected) return;
+    if (!helper->is_connected || !ally->is_connected || !helper->in_battle || !ally->in_battle) return;
     if (helper->team_id != ally->team_id || ally->crew.posts[POST_COMMANDER].health == 0) return;
 
-    bool needs_help = (ally->condition_pct < 100);
+    bool needs_help = (ally->condition_pct < 100 || ally->is_bogged_down);
     for (int i = 0; i < POST_COUNT; i++) {
         if (ally->crew.posts[i].health < 100) needs_help = true;
     }
     if (!needs_help) return;
 
-    // Проверка дистанции (не дальше 15 метров = 15000 мм)
     if (vec2i_dist_sq(helper->pos, ally->pos) <= (uint64_t)15000 * 15000) {
+        if (ally->is_bogged_down) {
+            ally->is_bogged_down = false;
+            ally->state_flags &= ~STATE_FLAG_BOGGED_DOWN;
+            PacketPositionCorrection corr = {
+                .type = PACKET_POSITION_CORRECTION,
+                .valid_pos = ally->pos,
+                .status_flags = ally->state_flags
+            };
+            snprintf(corr.reason, sizeof(corr.reason), "PULLED OUT BY ALLY P%u!", helper_id);
+            enet_peer_send(ally->peer, 0, enet_packet_create(&corr, sizeof(corr), ENET_PACKET_FLAG_RELIABLE));
+        }
+
         ally->condition_pct = (ally->condition_pct + 25 > 100) ? 100 : (ally->condition_pct + 25);
         for (int i = 0; i < POST_COUNT; i++) {
             if (ally->crew.posts[i].health > 0) {
@@ -241,8 +242,7 @@ void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t 
             }
         }
         crew_recalculate_efficiency(&ally->crew);
-        
-        // Уведомляем самого союзника, что его починили и подлечили
+
         PacketRepairNotify rep_ntf = {
             .type = PACKET_REPAIR_NOTIFY,
             .helper_id = helper_id,
@@ -251,10 +251,8 @@ void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t 
         for (int i = 0; i < POST_COUNT; i++) {
             rep_ntf.post_hp[i] = ally->crew.posts[i].health;
         }
-        enet_peer_send(ally->peer, 0,
-                       enet_packet_create(&rep_ntf, sizeof(rep_ntf), ENET_PACKET_FLAG_RELIABLE));
+        enet_peer_send(ally->peer, 0, enet_packet_create(&rep_ntf, sizeof(rep_ntf), ENET_PACKET_FLAG_RELIABLE));
 
-        // Бонус за взаимопомощь (250 очков)
         uint32_t bonus = 250;
         helper->session_score += bonus;
         PacketRewardUpdate rew = {
@@ -264,16 +262,14 @@ void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t 
             .reason = 2
         };
         enet_peer_send(helper->peer, 0, enet_packet_create(&rew, sizeof(rew), ENET_PACKET_FLAG_RELIABLE));
-        printf("[ASSIST] P%u repaired/healed ally P%u (+%u pts)\n", helper_id, ally_id, bonus);
+        logger_log(LOG_INFO, "P%u assisted/pulled ally P%u (+%u pts)", helper_id, ally_id, bonus);
     }
 }
 
 void combat_handle_self_repair(ServerWorld *world, uint8_t player_id) {
     if (player_id >= MAX_PLAYERS) return;
     ServerPlayer *p = &world->players[player_id];
-    if (!p->is_connected || p->crew.posts[POST_COMMANDER].health == 0) return;
-
-    // Защита от читов: полевой ремонт возможен только при остановке (допускаем погрешность < 100 мм/с)
+    if (!p->is_connected || !p->in_battle || p->crew.posts[POST_COMMANDER].health == 0) return;
     if (p->speed_mm_s > 100 || p->speed_mm_s < -100) return;
 
     p->condition_pct = (p->condition_pct + 35 > 100) ? 100 : (p->condition_pct + 35);
@@ -284,5 +280,5 @@ void combat_handle_self_repair(ServerWorld *world, uint8_t player_id) {
         }
     }
     crew_recalculate_efficiency(&p->crew);
-    printf("[REPAIR] P%u completed field self-repair -> Hull HP: %u%%\n", player_id, p->condition_pct);
+    logger_log(LOG_INFO, "P%u completed field self-repair -> Hull HP: %u%%", player_id, p->condition_pct);
 }

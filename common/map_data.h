@@ -30,6 +30,8 @@ typedef struct {
     ObstacleBox obstacles[MAX_OBSTACLES];
     uint8_t cover_count;
     CoverZone covers[MAX_COVER_ZONES];
+    uint8_t surface_count;
+    SurfaceZone surfaces[MAX_SURFACE_ZONES];
 } BattleMap;
 
 // Векторное произведение (ориентация трех точек) для проверки пересечения отрезков
@@ -140,6 +142,17 @@ static inline void map_init_default(BattleMap *map) {
     map->cover_count = 2;
     map->covers[0] = (CoverZone){ .center = { -160 * METER_MM, -110 * METER_MM }, .radius_mm = 85 * METER_MM, .camo_bonus_pct = 40 };
     map->covers[1] = (CoverZone){ .center = {  160 * METER_MM,  110 * METER_MM }, .radius_mm = 85 * METER_MM, .camo_bonus_pct = 40 };
+    
+    // Разметка грунтов и водных преград
+    map->surface_count = 4;
+    // 0: Главная асфальтовая трасса с запада на восток (ширина 24 м)
+    map->surfaces[0] = (SurfaceZone){ SURFACE_ASPHALT, { -600 * METER_MM, -12 * METER_MM, 600 * METER_MM, 12 * METER_MM } };
+    // 1: Река с севера на юг в восточной части карты (x = 220..260 м)
+    map->surfaces[1] = (SurfaceZone){ SURFACE_DEEP_WATER, { 220 * METER_MM, -400 * METER_MM, 260 * METER_MM, 400 * METER_MM } };
+    // 2: Мелководный брод через реку (y = -40..+40 м поверх реки)
+    map->surfaces[2] = (SurfaceZone){ SURFACE_SHALLOW_FORD, { 215 * METER_MM, -40 * METER_MM, 265 * METER_MM, 40 * METER_MM } };
+    // 3: Болото на юго-западе карты
+    map->surfaces[3] = (SurfaceZone){ SURFACE_SWAMP, { -320 * METER_MM, -280 * METER_MM, -120 * METER_MM, -150 * METER_MM } };
 }
 
 // Получить высоту точки (Z в мм) над уровнем моря на основе рельефа карты
@@ -152,34 +165,66 @@ static inline int32_t map_get_elevation_mm(const BattleMap *map, Vec2i pos) {
     return (int32_t)(((350 - dist_m) * 25000) / 350);
 }
 
-// Коэффициент скорости от грунта и уклона (в процентах: 100 = ровная дорога, < 100 = подъем/лес, > 100 = спуск)
-static inline int32_t map_get_mobility_factor_pct(const BattleMap *map, Vec2i pos, int32_t heading_yaw, int32_t speed_mm_s) {
-    int32_t factor = 100;
+// Получить тип грунта в текущей позиции танка (приоритет у более специфических зон сверху вниз)
+static inline SurfaceType map_get_surface_at(const BattleMap *map, Vec2i pos) {
+    SurfaceType current = SURFACE_PLOWED_FIELD;
+    for (uint8_t i = 0; i < map->surface_count; i++) {
+        const ObstacleBox *b = &map->surfaces[i].area;
+        if (pos.x >= b->min_x && pos.x <= b->max_x &&
+            pos.y >= b->min_y && pos.y <= b->max_y) {
+            current = map->surfaces[i].type;
+        }
+    }
+    return current;
+}
 
-    // 1. Влияние лесного массива (густой подлесок режет скорость на 30%)
+// Коэффициент скорости от грунта, леса и уклона (в процентах: 25..125)
+static inline int32_t map_get_mobility_factor_pct(const BattleMap *map, Vec2i pos, int32_t heading_yaw, int32_t speed_mm_s) {
+    SurfaceType surf = map_get_surface_at(map, pos);
+    int32_t factor = 70; // Пашня по умолчанию
+
+    if (surf == SURFACE_ASPHALT)           factor = 100;
+    else if (surf == SURFACE_DIRT_ROAD)    factor = 85;
+    else if (surf == SURFACE_SHALLOW_FORD) factor = 45;
+    else if (surf == SURFACE_SWAMP)        factor = 25;
+    else if (surf == SURFACE_DEEP_WATER)   factor = 35; // Под водой с ОПВТ
+
+    // Влияние лесного массива
     if (map_get_cover_bonus(map, pos) > 0) {
-        factor -= 30;
+        factor -= 20;
     }
 
-    // 2. Влияние уклона местности (проверяем перепад высот на 5 метров по курсу движения)
+    // Влияние уклона местности
     if (speed_mm_s != 0) {
         int32_t dir = (speed_mm_s > 0) ? heading_yaw : angle_norm(heading_yaw + ANGLE_HALF);
         Vec2i ahead = {
             .x = pos.x + ((5000 * fixed_cos(dir)) >> TRIG_SHIFT),
             .y = pos.y + ((5000 * fixed_sin(dir)) >> TRIG_SHIFT)
         };
-        int32_t z_now = map_get_elevation_mm(map, pos);
-        int32_t z_next = map_get_elevation_mm(map, ahead);
-        int32_t dz = z_next - z_now; // > 0 едем в гору, < 0 едем с горы
-
-        // Уклон в процентах (dz / 5000 мм * 100), умножаем на коэффициент нагрузки
+        int32_t dz = map_get_elevation_mm(map, ahead) - map_get_elevation_mm(map, pos);
         int32_t slope_penalty = (dz * 100) / 5000;
-        factor -= slope_penalty * 2; // Крутой подъем 15% режет скорость на 30%, спуск ускоряет
+        factor -= slope_penalty * 2;
     }
 
-    if (factor < 30) factor = 30;
+    if (factor < 20) factor = 20;
     if (factor > 125) factor = 125;
     return factor;
 }
+
+#define MAX_SURFACE_ZONES 24
+
+typedef enum {
+    SURFACE_PLOWED_FIELD = 1, // Пашня / целина (база: 70% скорости)
+    SURFACE_ASPHALT      = 2, // Асфальт / шоссе (100% скорости)
+    SURFACE_DIRT_ROAD    = 3, // Грунтовая дорога (85% скорости)
+    SURFACE_SWAMP        = 4, // Болото (25% скорости, риск увязнуть)
+    SURFACE_SHALLOW_FORD = 5, // Брод / мелководье (45% скорости, проходим)
+    SURFACE_DEEP_WATER   = 6  // Глубокая вода (нужен ОПВТ / амфибия)
+} SurfaceType;
+
+typedef struct {
+    SurfaceType type;
+    ObstacleBox area; // Прямоугольник зоны грунта/воды на карте
+} SurfaceZone;
 
 #endif // IRONCORE_MAP_DATA_H

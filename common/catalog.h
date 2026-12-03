@@ -62,6 +62,8 @@ typedef struct {
     uint32_t radio_range_mm;
     HullArmor final_armor;
     uint32_t total_value;       // Полная стоимость машины (для справедливой награды врагу!)
+    bool has_snorkel;           // Установлено ОПВТ (труба для глубокой воды)
+    bool has_winch;             // Установлена лебедка для самовытягивания и буксировки
 } AssembledTankStats;
 
 typedef struct {
@@ -109,6 +111,8 @@ static inline AssembledTankStats catalog_assemble_vehicle(
         if (installed_mod_ids[i] == 0) continue;
         const ModuleSpec *m = catalog_find_module(cat, installed_mod_ids[i]);
         if (!m) continue;
+        if (m->id == 7) out.has_snorkel = true;
+        if (m->id == 8) out.has_winch = true;
 
         out.total_mass_kg = (uint32_t)((int32_t)out.total_mass_kg + m->mass_delta_kg);
         out.allowed_mass_kg = (uint32_t)((int32_t)out.allowed_mass_kg + m->payload_bonus_kg);

@@ -42,13 +42,16 @@ typedef enum {
     PACKET_SELF_REPAIR,   // Клиент -> Сервер: завершение цикла полевого ремонта (клавиша H)
     PACKET_LOGIN,         // Клиент -> Сервер: вход по позывному (callsign)
     PACKET_HANGAR_ACTION, // Клиент -> Сервер: действие в ангаре (купить/надеть/снять/в бой)
-    PACKET_HANGAR_SYNC    // Сервер -> Клиент: актуальное состояние ангара, банка и модулей
+    PACKET_HANGAR_SYNC,   // Сервер -> Клиент: актуальное состояние ангара, банка и модулей
+    PACKET_POSITION_CORRECTION, // Сервер -> Клиент: принудительный откат позиции (античит / коллизия)
+    PACKET_WINCH_PULL           // Клиент -> Сервер: использование лебедки для самовытягивания из болота
 } PacketType;
 
 // Флаги состояния танка (битовая маска для экономии трафика)
 #define STATE_FLAG_COMMANDER_EXPOSED (1 << 0) // Командир вылез из башни (+обзор, +риск)
 #define STATE_FLAG_ENGINE_RUNNING    (1 << 1) // Двигатель заведен (+тепловая заметность, расход топлива)
 #define STATE_FLAG_CAMO_NET_ACTIVE   (1 << 2) // Развернута масксеть (только при остановке)
+#define STATE_FLAG_BOGGED_DOWN       (1 << 3) // Машина увязла в болоте / рву
 
 // Флаги особых критических последствий попадания / столкновения
 #define COMBAT_FLAG_AMMO_RACK   (1 << 0) // Детонация боеукладки (фатальный удар ББ)
@@ -204,6 +207,19 @@ typedef struct {
     bool in_battle;                            // true = в бою, false = в ангаре
     char status_msg[64];                       // Сообщение о результате сделки / допуска
 } PacketHangarSync;
+
+// 14. Принудительная коррекция позиции от античита сервера (Сервер -> Клиент, Reliable)
+typedef struct {
+    uint8_t type;         // PACKET_POSITION_CORRECTION
+    Vec2i valid_pos;      // Последние честные координаты
+    uint8_t status_flags; // Принудительные флаги (например, STATE_FLAG_BOGGED_DOWN)
+    char reason[48];      // Причина (например, "BOGGED IN SWAMP! Use Winch [G]")
+} PacketPositionCorrection;
+
+// 15. Запрос на самовытягивание лебедкой (Клиент -> Сервер, Reliable)
+typedef struct {
+    uint8_t type;         // PACKET_WINCH_PULL
+} PacketWinchPull;
 
 #pragma pack(pop)
 

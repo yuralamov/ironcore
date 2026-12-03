@@ -5,3 +5,5 @@
 4,4,Thermal_Imager_Gen2,45,450,0,0,0,450,0,1100
 5,5,SatCom_Terminal,35,600,0,0,0,0,3500,1200
 6,7,Auxiliary_Power_Unit_APU,180,-1500,0,0,0,0,0,500
+7,7,OPVT_Snorkel_Kit,95,0,0,0,0,0,0,350
+8,7,Heavy_Recovery_Winch,240,150,0,0,0,0,0,600

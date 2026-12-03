@@ -4,6 +4,7 @@
 #include <string.h>
 #include <signal.h>
 #include "server_state.h"
+#include "logger.h"
 
 static volatile bool is_running = true;
 
@@ -46,14 +47,11 @@ static void apply_vehicle_config(ServerWorld *world, ServerPlayer *p, uint16_t c
     p->radio_range_mm = p->tank_stats.radio_range_mm;
     p->max_fuel_liters = ch->fuel_capacity_l;
     p->fuel_liters = ch->fuel_capacity_l;
-
-    printf("[CONFIG] P%u assembled '%s' | Mass: %u/%u kg | Power: %d W | Speed: %d km/h | Value: %u\n",
-           p->player_id, ch->code_name, p->tank_stats.total_mass_kg, p->tank_stats.allowed_mass_kg,
-           p->tank_stats.net_power_w, (p->tank_stats.max_speed_mm_s * 36) / 10000, p->tank_stats.total_value);
 }
 
 int main(void) {
     signal(SIGINT, handle_sigint);
+    logger_init("server/logs/ironcore.log");
 
     ServerWorld world = {0};
     world.battle_seed = 0x5A17C0DE;
@@ -62,11 +60,13 @@ int main(void) {
     data_load_modules(&world.catalog, "server/data/modules.csv");
 
     if (!db_connect(DB_DRIVER_SQLITE, "server/data/ironcore.db")) {
+        logger_close();
         return EXIT_FAILURE;
     }
 
     if (enet_initialize() != 0) {
         db_disconnect();
+        logger_close();
         return EXIT_FAILURE;
     }
 
@@ -75,10 +75,11 @@ int main(void) {
     if (!server) {
         enet_deinitialize();
         db_disconnect();
+        logger_close();
         return EXIT_FAILURE;
     }
 
-    printf("[SERVER] IronCore Modular Server started on 0.0.0.0:%d (%d Hz)\n", SERVER_PORT, TICK_RATE);
+    logger_log(LOG_INFO, "IronCore Server started on 0.0.0.0:%d (%d Hz)", SERVER_PORT, TICK_RATE);
 
     const uint32_t tick_ms = 1000 / TICK_RATE;
     uint32_t last_tick_time = enet_time_get();
@@ -109,17 +110,15 @@ int main(void) {
                     p->team_id = team;
                     crew_init_healthy(&p->crew);
 
-                    // Загружаем профиль игрока из БД (с учетом офлайн-ремонта/лечения)
                     char callsign[32];
-                    snprintf(callsign, sizeof(callsign), "Commander_%u", id);
+                    snprintf(callsign, sizeof(callsign), "Guest_%u", id);
                     db_load_or_create_player(callsign, &p->db_profile);
                     p->condition_pct = p->db_profile.vehicle_condition;
 
                     apply_vehicle_config(&world, p, p->db_profile.active_chassis_id,
                                          p->db_profile.equipped_mods, MAX_EQUIPPED_MODS);
-                    printf("[SERVER] Client %s:%u -> ID:%u, Team:%u | Profile '%s' (Bank: %u pts, Cond: %u%%)\n",
-                           ip_str, event.peer->address.port, id, team,
-                           p->db_profile.callsign, p->db_profile.score_balance, p->condition_pct);
+                    logger_log(LOG_INFO, "Client %s:%u connected -> Slot:%u, Team:%u",
+                               ip_str, event.peer->address.port, id, team);
                     send_welcome_with_stats(&world, p);
                     break;
                 }
@@ -135,19 +134,9 @@ int main(void) {
                             PacketHangarAction *ha = (PacketHangarAction *)event.packet->data;
                             hangar_handle_action(&world, &world.players[id], ha->action, ha->param);
                             send_welcome_with_stats(&world, &world.players[id]);
-                        } else if (type == PACKET_JOIN_CONFIG && event.packet->dataLength == sizeof(PacketJoinConfig)) {
-                            PacketJoinConfig *cfg = (PacketJoinConfig *)event.packet->data;
-                            apply_vehicle_config(&world, &world.players[id], cfg->chassis_id, cfg->installed_mods, MAX_EQUIPPED_MODS);
-                            send_welcome_with_stats(&world, &world.players[id]);
                         } else if (type == PACKET_STATE_REPORT && event.packet->dataLength == sizeof(PacketStateReport)) {
                             PacketStateReport *rep = (PacketStateReport *)event.packet->data;
-                            world.players[id].has_reported = true;
-                            world.players[id].pos = rep->pos;
-                            world.players[id].hull_yaw = angle_norm(rep->hull_yaw);
-                            world.players[id].turret_yaw = angle_norm(rep->turret_yaw);
-                            world.players[id].speed_mm_s = rep->speed_mm_s;
-                            world.players[id].state_flags = rep->state_flags;
-                            world.players[id].fuel_liters = rep->fuel_liters;
+                            movement_validate_report(&world, &world.players[id], rep, enet_time_get());
                         } else if (type == PACKET_SHOOT && event.packet->dataLength == sizeof(PacketShoot)) {
                             PacketShoot *sh = (PacketShoot *)event.packet->data;
                             combat_spawn_projectile(&world, id, sh->shell_type, sh->aim_yaw);
@@ -156,6 +145,8 @@ int main(void) {
                             combat_handle_assist_repair(&world, id, ar->ally_id);
                         } else if (type == PACKET_SELF_REPAIR && event.packet->dataLength == sizeof(PacketSelfRepair)) {
                             combat_handle_self_repair(&world, id);
+                        } else if (type == PACKET_WINCH_PULL && event.packet->dataLength == sizeof(PacketWinchPull)) {
+                            movement_handle_winch_pull(&world, &world.players[id]);
                         }
                     }
                     enet_packet_destroy(event.packet);
@@ -165,13 +156,12 @@ int main(void) {
                     uint8_t id = (uint8_t)event.peer->incomingPeerID;
                     ServerPlayer *p = &world.players[id];
                     if (p->is_connected) {
-                        // Фиксируем заработанные очки и текущее состояние машины в БД при выходе
                         p->db_profile.score_balance += p->session_score;
                         p->db_profile.crew_xp += p->session_score / 2;
                         p->db_profile.vehicle_condition = p->condition_pct;
                         db_save_player_progress(&p->db_profile);
-                        printf("[SERVER] Client ID %u disconnected. Saved Bank: %u pts, Cond: %u%%\n",
-                               id, p->db_profile.score_balance, p->db_profile.vehicle_condition);
+                        logger_log(LOG_INFO, "Client '%s' (ID:%u) disconnected. Saved Bank:%u, Cond:%u%%",
+                                   p->db_profile.callsign, id, p->db_profile.score_balance, p->db_profile.vehicle_condition);
                     }
                     memset(p, 0, sizeof(ServerPlayer));
                     break;
@@ -189,9 +179,9 @@ int main(void) {
         }
     }
 
-    printf("\n[SERVER] Shutting down...\n");
     enet_host_destroy(server);
     enet_deinitialize();
     db_disconnect();
+    logger_close();
     return EXIT_SUCCESS;
 }
