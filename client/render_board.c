@@ -61,20 +61,59 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         DrawRectangleLines((int)top_left.x, (int)top_left.y, w, h, BLACK);
     }
 
+    // 1. Атмосферное освещение (Утро / День / Вечер / Ночь)
+    if (app->env.time_of_day == TIME_MORNING) {
+        DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 255, 190, 120, 35 }); // Рассветная дымка
+    } else if (app->env.time_of_day == TIME_EVENING) {
+        DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 220, 110, 60, 50 });  // Закатный свет
+    } else if (app->env.time_of_day == TIME_NIGHT) {
+        DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 10, 15, 35, 145 });    // Ночная темнота
+    }
+
+    // 2. Визуализация погоды (Туман, Дождь, Снег)
+    if (app->env.weather == WEATHER_FOG) {
+        DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 200, 205, 210, 95 });
+    } else if (app->env.weather == WEATHER_RAIN || app->env.weather == WEATHER_SNOW) {
+        Color drop_col = (app->env.weather == WEATHER_RAIN) ? SKYBLUE : RAYWHITE;
+        for (int i = 0; i < 60; i++) {
+            int rx = ((i * 197 + (int)(now_ms / 4)) % SCREEN_W);
+            int ry = ((i * 131 + (int)(now_ms / 2)) % SCREEN_H);
+            if (app->env.weather == WEATHER_RAIN) DrawLine(rx, ry, rx - 4, ry + 12, Fade(drop_col, 0.5f));
+            else DrawCircle(rx, ry, 2.0f, Fade(drop_col, 0.7f));
+        }
+    }
+
     Vector2 me_scr = world_to_screen(app->pos);
 
-    // Круг радиосвязи из реальных ТТХ машины
-    float radio_px = ((float)app->radio_range_mm / METER_MM) * PIXELS_PER_METER;
-    DrawCircleLines((int)me_scr.x, (int)me_scr.y, radio_px, (Color){ 40, 100, 180, 90 });
+    // Круг радиосвязи (отображается только если рация включена на U)
+    if (app->radio_active) {
+        float radio_px = ((float)app->radio_range_mm / METER_MM) * PIXELS_PER_METER;
+        DrawCircleLines((int)me_scr.x, (int)me_scr.y, radio_px, (Color){ 40, 100, 180, 90 });
+    }
 
     // Сектор обзора с учетом оптики и эффективности командира
+    // Круг радиосвязи (отображается только если рация включена на U)
+    if (app->radio_active) {
+        float radio_px = ((float)app->radio_range_mm / METER_MM) * PIXELS_PER_METER;
+        DrawCircleLines((int)me_scr.x, (int)me_scr.y, radio_px, (Color){ 40, 100, 180, 90 });
+    }
+
+    // Проверяем, установлен ли тепловизор (ID 4) и включен ли тумблер T
+    bool has_thermal_mod = false;
+    for (int i = 0; i < MAX_EQUIPPED_MODS; i++) {
+        if (app->equipped_mods[i] == 4) has_thermal_mod = true;
+    }
+    bool thermal_working = (has_thermal_mod && app->thermal_active && !(app->warn_flags & 2));
+
     float cmd_eff = app->crew.posts[POST_COMMANDER].efficiency / 100.0f;
+    float env_mult = env_get_vision_multiplier_pct(&app->env, thermal_working) / 100.0f;
     float base_vis_m = (float)app->vision_range_mm / METER_MM;
-    float view_range = (app->commander_exposed ? base_vis_m * 1.75f : base_vis_m) * cmd_eff * PIXELS_PER_METER;
+    float view_range = (app->commander_exposed ? base_vis_m * 1.75f : base_vis_m) * cmd_eff * env_mult * PIXELS_PER_METER;
     float half_fov_deg = app->commander_exposed ? 60.0f : 30.0f;
     float ray_deg = angle_to_raylib_deg(app->turret_yaw);
-    DrawCircleSector(me_scr, view_range, ray_deg - half_fov_deg, ray_deg + half_fov_deg, 24,
-                     (Color){ 60, 160, 80, 45 });
+
+    Color cone_col = thermal_working ? (Color){ 50, 220, 180, 55 } : (Color){ 60, 160, 80, 45 };
+    DrawCircleSector(me_scr, view_range, ray_deg - half_fov_deg, ray_deg + half_fov_deg, 24, cone_col);
 
     // Другие танки и призраки тактической памяти
     for (int i = 0; i < MAX_PLAYERS; i++) {
@@ -117,7 +156,7 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     DrawLineEx(me_scr, barrel_end, 3.0f, BLACK);
 
     // Панель телеметрии (HUD)
-    DrawRectangle(10, 10, 440, 235, (Color){ 30, 35, 30, 220 });
+    DrawRectangle(10, 10, 445, 275, (Color){ 30, 35, 30, 220 });
     DrawText(TextFormat("ID:%u | HP:%u%% | Conc:%u%% | Bank:%u (+%u)",
              app->my_id, app->condition_pct, app->crew.concussion_pct,
              app->bank_score, app->session_score),
@@ -170,6 +209,27 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         DrawText(TextFormat("Vehicle Value: %u pts | Engine [R]: %s",
                  app->vehicle_value, app->engine_running ? "ON" : "OFF"), 20, 188, 15, LIME);
     }
+
+    // Часы, время суток, погода и влажность грунта
+    uint32_t hh = (app->env.world_time_sec / 3600) % 24;
+    uint32_t mm = (app->env.world_time_sec % 3600) / 60;
+    const char *tod_str = "DAY";
+    if (app->env.time_of_day == TIME_MORNING) tod_str = "MORNING";
+    else if (app->env.time_of_day == TIME_EVENING) tod_str = "EVENING";
+    else if (app->env.time_of_day == TIME_NIGHT) tod_str = "NIGHT";
+
+    const char *w_str = "CLEAR";
+    if (app->env.weather == WEATHER_RAIN) w_str = "RAIN";
+    else if (app->env.weather == WEATHER_SNOW) w_str = "SNOW";
+    else if (app->env.weather == WEATHER_FOG) w_str = "FOG";
+
+    DrawText(TextFormat("Time: %02u:%02u (%s) | Weather: %s | Wet: %u%%",
+             hh, mm, tod_str, w_str, app->env.ground_wetness_pct), 20, 236, 14, GOLD);
+
+    DrawText(TextFormat("Power [T] Thermal: %s | [U] Radio: %s",
+             app->thermal_active ? "ON" : "OFF",
+             app->radio_active ? "ON" : "SILENT"), 20, 256, 14,
+             app->thermal_active ? SKYBLUE : LIGHTGRAY);
 
     EndDrawing();
 }

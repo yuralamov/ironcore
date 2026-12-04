@@ -10,6 +10,7 @@
 #include "../common/ballistics.h"
 #include "../common/crew_sim.h"
 #include "../common/physics_collision.h"
+#include "../common/environment.h"
 
 #define SCREEN_W 1200
 #define SCREEN_H 800
@@ -63,6 +64,10 @@ typedef struct {
     bool fuel_leaking;   // Пробит топливный бак (утечка топлива)
     bool is_bogged_down;
 
+    // Тумблеры питания модулей
+    bool thermal_active; // Включен ли тепловизор (клавиша T)
+    bool radio_active;   // Включена ли радиостанция / SatCom (клавиша U)
+
     // Визуальный эффект последнего попадания на карте
     bool has_impact_fx;
     Vec2i last_impact_pos;
@@ -90,6 +95,9 @@ typedef struct {
     uint16_t equipped_mods[MAX_EQUIPPED_MODS];
     uint8_t crew_med_status;
     char hangar_msg[64];
+    
+    // Поля атмосферы
+    WorldEnvironment env;
 } ClientApp;
 
 // Функции сетевого модуля (net_client.c)

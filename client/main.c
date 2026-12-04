@@ -24,6 +24,8 @@ int main(int argc, char **argv) {
     app.active_chassis_id = 1;
     crew_init_healthy(&app.crew);
     map_init_default(&app.map);
+    env_init_default(&app.env);
+    app.radio_active = true;
 
     if (!net_init(&app, server_ip)) {
         return EXIT_FAILURE;

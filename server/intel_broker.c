@@ -6,7 +6,8 @@ static uint32_t calc_vision_range(const ServerWorld *world, const ServerPlayer *
         range = (range * 175) / 100;
     }
 
-    uint32_t env_mult = env_get_vision_multiplier_pct(&world->env, obs->tank_stats.has_thermal);
+    bool thermal_active = (obs->tank_stats.has_thermal && (obs->state_flags & STATE_FLAG_THERMAL_ON));
+    uint32_t env_mult = env_get_vision_multiplier_pct(&world->env, thermal_active);
     range = (range * env_mult) / 100;
 
     if ((target->state_flags & STATE_FLAG_CAMO_NET_ACTIVE) &&
@@ -25,6 +26,8 @@ static uint32_t calc_vision_range(const ServerWorld *world, const ServerPlayer *
 
 static bool has_radio_link(const ServerPlayer *a, const ServerPlayer *b) {
     if (a->team_id != b->team_id) return false;
+    // Если хотя бы один из абонентов ушел в радиомолчание (выключил рацию) — связи нет
+    if (!(a->state_flags & STATE_FLAG_RADIO_ON) || !(b->state_flags & STATE_FLAG_RADIO_ON)) return false;
     uint32_t r = (a->radio_range_mm < b->radio_range_mm) ? a->radio_range_mm : b->radio_range_mm;
     return vec2i_dist_sq(a->pos, b->pos) <= (uint64_t)r * (uint64_t)r;
 }

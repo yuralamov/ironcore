@@ -189,6 +189,14 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         if (pc->reason[0] != '\0') {
                             snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "%s", pc->reason);
                         }
+                    } else if (type == PACKET_ENV_SYNC && event.packet->dataLength == sizeof(PacketEnvSync)) {
+                        PacketEnvSync *ep = (PacketEnvSync *)event.packet->data;
+                        app->env.world_time_sec = ep->world_time_sec;
+                        app->env.time_of_day = ep->time_of_day;
+                        app->env.weather = ep->weather;
+                        app->env.wind_dir_yaw = ep->wind_dir_yaw;
+                        app->env.wind_speed_mm_s = ep->wind_speed_mm_s;
+                        app->env.ground_wetness_pct = ep->ground_wetness_pct;
                     }
                 }
                 enet_packet_destroy(event.packet);
@@ -212,6 +220,8 @@ void net_update(ClientApp *app, uint32_t now_ms) {
         if (app->commander_exposed) flags |= STATE_FLAG_COMMANDER_EXPOSED;
         if (app->engine_running)    flags |= STATE_FLAG_ENGINE_RUNNING;
         if (app->camo_net)          flags |= STATE_FLAG_CAMO_NET_ACTIVE;
+        if (app->thermal_active)    flags |= STATE_FLAG_THERMAL_ON;
+        if (app->radio_active)      flags |= STATE_FLAG_RADIO_ON;
 
         PacketStateReport rep = {
             .type = PACKET_STATE_REPORT,

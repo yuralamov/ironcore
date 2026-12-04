@@ -106,6 +106,8 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     if (IsKeyPressed(KEY_E))   app->commander_exposed = !app->commander_exposed;
     if (IsKeyPressed(KEY_R))   app->engine_running = !app->engine_running;
     if (IsKeyPressed(KEY_C) && app->speed_mm_s == 0) app->camo_net = !app->camo_net;
+    if (IsKeyPressed(KEY_T)) app->thermal_active = !app->thermal_active; // Тумблер тепловизора
+    if (IsKeyPressed(KEY_U)) app->radio_active   = !app->radio_active;   // Тумблер рации / радиомолчание
 
     float reload_factor = (loader_eff * 0.8f + cmd_eff * 0.2f);
     if (reload_factor < 0.25f) reload_factor = 0.25f;
@@ -131,6 +133,11 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     // 5. Движение корпуса с учетом уклона холмов, леса и повреждений двигателя
     if (app->engine_running && app->fuel_ml > 0 && !app->is_bogged_down) {
         float terrain_factor = map_get_mobility_factor_pct(&app->map, app->pos, app->hull_yaw, app->speed_mm_s) / 100.0f;
+        // Размокание грунта от дождя/снега (при 100% влажности пашня/грунт замедляют еще на 15%)
+        if (map_get_surface_at(&app->map, app->pos) != SURFACE_ASPHALT) {
+            terrain_factor *= (1.0f - (app->env.ground_wetness_pct * 0.0015f));
+        }
+
         float eng_factor = app->engine_damaged ? 0.5f : 1.0f;
         float mob_factor = driver_eff * eng_factor * terrain_factor * (0.4f + 0.6f * (app->condition_pct / 100.0f));
 
@@ -159,11 +166,20 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         }
 
         // Расход топлива растет в гору и в лесу
+        // Нагрузка генератора (Вт -> дополнительный расход топлива мл/с)
+        float elec_load_ml_s = 0.0f;
+        if (app->thermal_active) elec_load_ml_s += 4.5f; // Тепловизор ~450 Вт
+        if (app->radio_active)   elec_load_ml_s += 3.0f; // Радио / SatCom ~300 Вт
+
         float load_mult = (terrain_factor < 1.0f) ? (2.0f - terrain_factor) : 1.0f;
-        uint32_t burn = (uint32_t)((5.0f + (fabsf((float)app->speed_mm_s) / 1000.0f) * 3.0f * load_mult) * dt);
+        uint32_t burn = (uint32_t)((5.0f + elec_load_ml_s + (fabsf((float)app->speed_mm_s) / 1000.0f) * 3.0f * load_mult) * dt);
         app->fuel_ml = (app->fuel_ml > burn) ? (app->fuel_ml - burn) : 0;
+
     } else {
         app->speed_mm_s = 0;
+        float idle_elec = (app->thermal_active ? 3.5f : 0.0f) + (app->radio_active ? 2.0f : 0.0f);
+        uint32_t burn = (uint32_t)(idle_elec * dt);
+        app->fuel_ml = (app->fuel_ml > burn) ? (app->fuel_ml - burn) : 0;
     }
 
     int32_t step_mm = (int32_t)((float)app->speed_mm_s * dt);
