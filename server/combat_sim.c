@@ -121,8 +121,8 @@ void combat_update_projectiles(ServerWorld *world) {
                            + ((wind_step_mm * fixed_cos(world->env.wind_dir_yaw)) >> TRIG_SHIFT),
             .y = pr->pos.y + ((step_mm * fixed_sin(pr->dir_yaw)) >> TRIG_SHIFT)
                            + ((wind_step_mm * fixed_sin(world->env.wind_dir_yaw)) >> TRIG_SHIFT)
-        }                   
-    };
+        };                 
+    }
 
     for (int i = 0; i < MAX_PROJECTILES; i++) {
         ActiveProjectile *pr = &world->projectiles[i];
