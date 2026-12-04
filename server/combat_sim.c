@@ -121,7 +121,7 @@ void combat_update_projectiles(ServerWorld *world) {
                            + ((wind_step_mm * fixed_cos(world->env.wind_dir_yaw)) >> TRIG_SHIFT),
             .y = pr->pos.y + ((step_mm * fixed_sin(pr->dir_yaw)) >> TRIG_SHIFT)
                            + ((wind_step_mm * fixed_sin(world->env.wind_dir_yaw)) >> TRIG_SHIFT)
-        };                 
+        };
 
         if (!map_has_line_of_sight(&world->world_map, pr->pos, next_pos)) {
             PacketCombatEvent ev = {
