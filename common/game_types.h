@@ -4,10 +4,14 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+// Перечисления классов техники
 typedef enum {
-    VEHICLE_LIGHT_BASE = 1,
-    VEHICLE_MEDIUM_BASE,
-    VEHICLE_HEAVY_BASE
+    VCLASS_LIGHT_TANK  = 1, // Легкий танк / бронеавтомобиль (ЛТ)
+    VCLASS_MEDIUM_TANK = 2, // Средний танк (СТ)
+    VCLASS_HEAVY_TANK  = 3, // Тяжелый танк (ТТ)
+    VCLASS_SPG         = 4, // Самоходная артустановка / ПТ-САУ (САУ)
+    VCLASS_SPAAG       = 5, // Зенитная самоходная установка (ЗСУ)
+    VCLASS_TOWED_GUN   = 6  // Буксируемая пушка / гаубица на тягаче
 } VehicleClass;
 
 // 4 функциональных поста экипажа (Командир = сам игрок)

@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "ballistics.h"
+#include "game_types.h"
 
 #define MAX_CHASSIS_TYPES 32
 #define MAX_MODULE_TYPES  64
@@ -18,15 +19,7 @@ typedef enum {
     MOD_CAT_SPECIAL    // РЭБ, дрон-разведчик, ВСУ
 } ModuleCategory;
 
-// Перечисления классов техники и типов движителя
-typedef enum {
-    VCLASS_LIGHT_TANK  = 1, // Легкий танк (ЛТ)
-    VCLASS_MEDIUM_TANK = 2, // Средний танк (СТ)
-    VCLASS_HEAVY_TANK  = 3, // Тяжелый танк (ТТ)
-    VCLASS_SPG         = 4, // Самоходная артустановка / ПТ-САУ (САУ)
-    VCLASS_SPAAG       = 5, // Зенитная самоходная установка (ЗСУ)
-    VCLASS_TOWED_GUN   = 6  // Буксируемая пушка / гаубица на тягаче
-} VehicleClass;
+// Типов движителя
 
 typedef enum {
     DRIVE_TRACKED   = 1, // Гусеничный ход (поворот подтормаживанием/реверсом гусеницы)
