@@ -63,14 +63,6 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->condition_pct = w->condition_pct;
                         app->vehicle_class = w->vehicle_class;
                         app->drive_type = w->drive_type;
-                        app->ammo_smoke = w->ammo_capacity / 5;
-                        uint16_t combat_shells = w->ammo_capacity - app->ammo_smoke;
-                        app->ammo_ap = combat_shells / 2;
-                        app->ammo_he = combat_shells - app->ammo_ap;
-                        app->smoke_grenades = 0;
-                        for (int i = 0; i < MAX_EQUIPPED_MODS; i++) {
-                            if (app->equipped_mods[i] == 9) app->smoke_grenades = 6;
-                        }
                         app->battery_ah = w->battery_ah;
                         app->battery_charge_pct = 100.0f;
                         printf("[NET] Welcome! ID:%u | MaxSpeed:%d km/h | Vision:%um | Radio:%um | Value:%u\n",
@@ -188,10 +180,11 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->in_battle = hs->in_battle;
                         snprintf(app->hangar_msg, sizeof(app->hangar_msg), "%s", hs->status_msg);
 
-                        app->smoke_grenades = 0;
-                        for (int i = 0; i < MAX_EQUIPPED_MODS; i++) {
-                            if (app->equipped_mods[i] == 9) app->smoke_grenades = 6;
-                        }
+                        app->ammo_ap = hs->ammo_ap;
+                        app->ammo_he = hs->ammo_he;
+                        app->ammo_smoke = hs->ammo_smoke;
+                        app->ammo_mg = hs->ammo_mg;
+                        app->smoke_grenades = hs->smoke_grenades;
 
                         if (app->in_battle) {
                             app->is_destroyed = false;

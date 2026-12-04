@@ -217,6 +217,11 @@ typedef struct {
     uint8_t crew_med_status;
     bool in_battle;                            // true = в бою, false = в ангаре
     char status_msg[64];                       // Сообщение о результате сделки / допуска
+    uint16_t ammo_ap;
+    uint16_t ammo_he;
+    uint16_t ammo_smoke;
+    uint16_t ammo_mg;
+    uint8_t smoke_grenades;
 } PacketHangarSync;
 
 // 14. Принудительная коррекция позиции от античита сервера (Сервер -> Клиент, Reliable)

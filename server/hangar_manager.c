@@ -21,6 +21,11 @@ void hangar_send_sync(ServerPlayer *p, const char *msg) {
     if (msg) {
         snprintf(pkt.status_msg, sizeof(pkt.status_msg), "%s", msg);
     }
+    pkt.ammo_ap = p->ammo_ap;
+    pkt.ammo_he = p->ammo_he;
+    pkt.ammo_smoke = p->ammo_smoke;
+    pkt.ammo_mg = p->ammo_mg;
+    pkt.smoke_grenades = p->smoke_grenades;
 
     enet_peer_send(p->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
