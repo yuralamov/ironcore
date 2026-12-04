@@ -72,11 +72,10 @@ static inline ShellSpec ballistics_get_default_shell(ShellType type) {
         return (ShellSpec){
             .type = SHELL_SMOKE,
             .caliber_mm = 76,
-            .mass_g = 6200,
-            .muzzle_vel_mm_s = 650000,
+            .muzzle_vel_mm_s = 650 * METER_MM,
             .base_pen_mm = 5,
-            .explosive_g = 50,
-            .ricochet_angle = deg_to_angle(70)
+            .pen_loss_per_km = 0,
+            .explosive_g = 50
         };
     }
     return (ShellSpec){

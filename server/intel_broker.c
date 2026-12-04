@@ -65,8 +65,10 @@ void intel_broadcast_updates(ServerWorld *world) {
 
             if (vec2i_dist_sq(obs->pos, tgt->pos) > (uint64_t)range * range) continue;
 
-            int32_t bearing = vec2i_bearing(obs->pos, tgt->pos);
-            if (angle_abs_diff(obs->turret_yaw, bearing) > fov) continue;
+            int32_t bearing = fixed_atan2(tgt->pos.y - obs->pos.y, tgt->pos.x - obs->pos.x);
+            int32_t diff = angle_diff(bearing, obs->turret_yaw);
+            if (diff < 0) diff = -diff;
+            if (diff > fov) continue;
 
             if (!map_has_line_of_sight(&world->world_map, obs->pos, tgt->pos)) continue;
             if (is_blocked_by_smoke(world, obs->pos, tgt->pos)) continue;
@@ -87,7 +89,7 @@ void intel_broadcast_updates(ServerWorld *world) {
 
             uint8_t source = 0;
             if (direct_spot[i][j]) {
-                source = CONTACT_DIRECT_LOS;
+                source = CONTACT_DIRECT_VISION;
             } else {
                 for (int k = 0; k < MAX_PLAYERS; k++) {
                     if (k != i && world->players[k].is_connected && world->players[k].in_battle &&
