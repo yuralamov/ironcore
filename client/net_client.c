@@ -332,3 +332,15 @@ void net_send_smoke_launch(ClientApp *app) {
     PacketSmokeLaunch pkt = { .type = PACKET_SMOKE_LAUNCH };
     enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
+
+// Функция отправки пулеметного выстрела
+void net_send_mg_burst(ClientApp *app) {
+    if (!app->connected || app->is_destroyed || app->ammo_mg == 0) return;
+    app->ammo_mg--;
+    PacketShoot pkt = {
+        .type = PACKET_SHOOT,
+        .shell_type = SHELL_MG,
+        .aim_yaw = app->turret_yaw
+    };
+    enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_UNSEQUENCED));
+}

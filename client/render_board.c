@@ -246,9 +246,10 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         if (app->selected_shell == SHELL_HE) sh_name = "HE";
         else if (app->selected_shell == SHELL_SMOKE) sh_name = "SMK";
 
-        DrawText(TextFormat("Shell[1-3]:%s (AP:%u HE:%u SMK:%u) | Grn[X]:%u",
-                 sh_name, app->ammo_ap, app->ammo_he, app->ammo_smoke, app->smoke_grenades),
+        DrawText(TextFormat("Shell[1-3]:%s (AP:%u HE:%u SMK:%u) | MG[V]:%u | Grn[X]:%u",
+                 sh_name, app->ammo_ap, app->ammo_he, app->ammo_smoke, app->ammo_mg, app->smoke_grenades),
                  20, 88, 13, YELLOW);
+
 
     }
 

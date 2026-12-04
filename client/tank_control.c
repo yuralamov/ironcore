@@ -140,6 +140,13 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         net_send_shoot(app, now_ms);
     }
 
+    // Стрельба очередью из спаренного/зенитного пулемета при удержании клавиши V (~8 выстр/сек)
+    static uint32_t last_mg_ms = 0;
+    if (IsKeyDown(KEY_V) && (now_ms - last_mg_ms >= 120)) {
+        last_mg_ms = now_ms;
+        net_send_mg_burst(app);
+    }
+
     // 4. Поворот башни
     int32_t turret_turn = (int32_t)(900.0f * gunner_eff * dt);
     if (IsKeyDown(KEY_LEFT))  app->turret_yaw = angle_norm(app->turret_yaw + turret_turn);

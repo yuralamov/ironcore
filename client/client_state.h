@@ -95,6 +95,8 @@ typedef struct {
     uint16_t battery_ah;      // Паспортная емкость АКБ (А·ч)
     float battery_charge_pct; // Текущий заряд АКБ (0.0 .. 100.0%)
 
+    uint16_t ammo_mg;         // Запас пулеметных патронов
+
     // Запас дымовых снарядов, гранат и список активных облаков дыма с сервера
     uint16_t ammo_smoke;                    // Запас дымовых снарядов (клавиша 3)
     uint8_t smoke_grenades;                 // Остаток гранат в модуле дыма (клавиша X)
@@ -143,5 +145,8 @@ void net_send_winch_pull(ClientApp *app);
 
 // Функция запуска дымовой гранаты
 void net_send_smoke_launch(ClientApp *app);
+
+// Функция стрельбы из пулемета
+void net_send_mg_burst(ClientApp *app);
 
 #endif // IRONCORE_CLIENT_STATE_H
