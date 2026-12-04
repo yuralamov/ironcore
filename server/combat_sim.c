@@ -88,6 +88,7 @@ void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t she
             };
             pr->pos = pr->start_pos;
             pr->max_dist_mm = 1500 * METER_MM;
+            shooter->last_fire_tick = world->current_tick;
             break;
         }
     }
