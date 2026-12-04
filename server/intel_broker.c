@@ -1,4 +1,5 @@
 #include <string.h>
+#include <math.h>
 #include "server_state.h"
 
 static uint32_t calc_vision_range(const ServerWorld *world, const ServerPlayer *obs) {
@@ -65,7 +66,8 @@ void intel_broadcast_updates(ServerWorld *world) {
 
             if (vec2i_dist_sq(obs->pos, tgt->pos) > (uint64_t)range * range) continue;
 
-            int32_t bearing = fixed_atan2(tgt->pos.y - obs->pos.y, tgt->pos.x - obs->pos.x);
+            float rad = atan2f((float)(tgt->pos.y - obs->pos.y), (float)(tgt->pos.x - obs->pos.x));
+            int32_t bearing = angle_norm((int32_t)(rad * ((float)ANGLE_FULL / (2.0f * 3.14159265f))));
             int32_t diff = angle_diff(bearing, obs->turret_yaw);
             if (diff < 0) diff = -diff;
             if (diff > fov) continue;
