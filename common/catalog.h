@@ -18,6 +18,22 @@ typedef enum {
     MOD_CAT_SPECIAL    // РЭБ, дрон-разведчик, ВСУ
 } ModuleCategory;
 
+// Перечисления классов техники и типов движителя
+typedef enum {
+    VCLASS_LIGHT_TANK  = 1, // Легкий танк (ЛТ)
+    VCLASS_MEDIUM_TANK = 2, // Средний танк (СТ)
+    VCLASS_HEAVY_TANK  = 3, // Тяжелый танк (ТТ)
+    VCLASS_SPG         = 4, // Самоходная артустановка / ПТ-САУ (САУ)
+    VCLASS_SPAAG       = 5, // Зенитная самоходная установка (ЗСУ)
+    VCLASS_TOWED_GUN   = 6  // Буксируемая пушка / гаубица на тягаче
+} VehicleClass;
+
+typedef enum {
+    DRIVE_TRACKED   = 1, // Гусеничный ход (поворот подтормаживанием/реверсом гусеницы)
+    DRIVE_WHEELED   = 2, // Колесный ход (поворот передними колесами, радиус разворота)
+    DRIVE_HALFTRACK = 3  // Полугусеничный (передние управляемые колеса + задние гусеницы)
+} DriveType;
+
 // Паспорт шасси (из chassis.csv)
 typedef struct {
     uint16_t id;
@@ -33,6 +49,10 @@ typedef struct {
     uint32_t base_radio_m;      // Базовая дальность рации (метры)
     uint16_t repair_complexity; // Трудоемкость ремонта в % (100 = стандарт Т-34, 320 = Тигр)
     uint32_t base_cost;         // Базовая стоимость в очках достижений
+    uint8_t vehicle_class;      // VehicleClass (1..6)
+    uint8_t drive_type;         // DriveType (1..3)
+    uint16_t ammo_capacity;     // Полный боекомплект снарядов (шт.)
+    uint16_t battery_ah;        // Емкость аккумуляторных батарей (А·ч)
 } ChassisSpec;
 
 // Паспорт модуля (из modules.csv)

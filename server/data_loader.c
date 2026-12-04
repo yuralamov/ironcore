@@ -27,14 +27,14 @@ bool data_load_chassis(GameCatalog *cat, const char *filepath) {
 
         ChassisSpec *c = &cat->chassis[cat->chassis_count];
         int parsed = sscanf(line,
-            "%hu,%31[^,],%u,%u,%hu,%hu,%hu,%hu,%hu,%hu,%hu,%hhu,%u,%u,%hu,%u",
+            "%hu,%31[^,],%u,%u,%hu,%hu,%hu,%hu,%hu,%hu,%hu,%hhu,%u,%u,%hu,%u,%hhu,%hhu,%hu,%hu",
             &c->id, c->code_name, &c->base_mass_kg, &c->max_payload_kg,
             &c->engine_hp, &c->generator_w, &c->max_speed_kmh, &c->fuel_capacity_l,
             &c->armor.front_mm, &c->armor.side_mm, &c->armor.rear_mm, &c->armor.quality_pct,
-            &c->base_vision_m, &c->base_radio_m, &c->repair_complexity, &c->base_cost
+            &c->base_vision_m, &c->base_radio_m, &c->repair_complexity, &c->base_cost,
+            &c->vehicle_class, &c->drive_type, &c->ammo_capacity, &c->battery_ah
         );
-
-        if (parsed == 16) {
+        if (parsed == 20) {
             cat->chassis_count++;
         } else {
             fprintf(stderr, "[DATA] Malformed chassis line: %s\n", line);
