@@ -153,6 +153,30 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
         p->in_battle = true;
         p->has_reported = false;
         crew_init_healthy(&p->crew);
+        
+    } else if (action == HANGAR_ACT_ENTER_BATTLE) {
+        if (p->condition_pct < MIN_BATTLE_CONDITION_PCT) {
+            hangar_send_sync(p, "DENIED: Hull condition < 20%! Wait for repair.");
+            return;
+        }
+        p->in_battle = true;
+        p->has_reported = false;
+        crew_init_healthy(&p->crew);
+
+        // Заряжаем дымовой гранатомет и пополняем боекомплект в ангаре перед выездом
+        p->smoke_grenades = p->tank_stats.smoke_grenade_cap;
+        const ChassisSpec *ch = catalog_find_chassis(&world->catalog, p->db_profile.active_chassis_id);
+        if (ch) {
+            p->ammo_smoke = ch->ammo_capacity / 5;
+            uint16_t combat_shells = ch->ammo_capacity - p->ammo_smoke;
+            p->ammo_ap = combat_shells / 2;
+            p->ammo_he = combat_shells - p->ammo_ap;
+        }
+
+        logger_log(LOG_INFO, "'%s' deployed into BATTLE! (Smoke grenades: %u)",
+                   p->db_profile.callsign, p->smoke_grenades);
+        hangar_send_sync(p, "Deployed to combat zone!");
+        
         printf("[HANGAR] '%s' deployed into BATTLE!\n", p->db_profile.callsign);
         hangar_send_sync(p, "Deployed to combat zone!");
 
