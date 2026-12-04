@@ -97,21 +97,6 @@ void intel_broadcast_updates(ServerWorld *world) {
             if (cover_pct > 0) {
                 range = (range * (100 - cover_pct)) / 100;
             }
-            
-            if (source == 0) {
-                uint32_t audio_r = calc_audio_detect_range(world, me, other);
-                if (audio_r > 0 && vec2i_dist_sq(me->pos, other->pos) <= (uint64_t)audio_r * audio_r) {
-                    source = CONTACT_AUDIO_PING;
-                }
-            }
-            
-            if (source == CONTACT_AUDIO_PING) {
-                int32_t jitter_x = (int32_t)((world->current_tick * 17 + other->player_id * 31) % 16000) - 8000;
-                int32_t jitter_y = (int32_t)((world->current_tick * 23 + other->player_id * 13) % 16000) - 8000;
-                c->pos = (Vec2i){ other->pos.x + jitter_x, other->pos.y + jitter_y };
-            } else {
-                c->pos = other->pos;
-            }
 
             if (vec2i_dist_sq(obs->pos, tgt->pos) > (uint64_t)range * range) continue;
 
@@ -163,6 +148,21 @@ void intel_broadcast_updates(ServerWorld *world) {
                 c->fuel_pct = (other->max_fuel_liters > 0)
                               ? (uint8_t)((other->fuel_liters * 100) / other->max_fuel_liters) : 0;
                 c->condition_pct = other->condition_pct;
+            }
+            
+            if (source == 0) {
+                uint32_t audio_r = calc_audio_detect_range(world, me, other);
+                if (audio_r > 0 && vec2i_dist_sq(me->pos, other->pos) <= (uint64_t)audio_r * audio_r) {
+                    source = CONTACT_AUDIO_PING;
+                }
+            }
+            
+            if (source == CONTACT_AUDIO_PING) {
+                int32_t jitter_x = (int32_t)((world->current_tick * 17 + other->player_id * 31) % 16000) - 8000;
+                int32_t jitter_y = (int32_t)((world->current_tick * 23 + other->player_id * 13) % 16000) - 8000;
+                c->pos = (Vec2i){ other->pos.x + jitter_x, other->pos.y + jitter_y };
+            } else {
+                c->pos = other->pos;
             }
         }
 
