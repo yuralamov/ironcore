@@ -39,7 +39,7 @@ void render_hangar_screen(ClientApp *app) {
 
     // Шапка профиля
     DrawRectangle(20, 20, SCREEN_W - 40, 80, (Color){ 40, 46, 52, 255 });
-    DrawText(TextFormat("IRONCORE HANGAR | COMMANDER: %s", app->callsign), 40, 35, 24, GOLD);
+    DrawText(TextFormat("%s | COMMANDER: %s", app->cfg.str_hangar_title, app->callsign), 40, 35, 24, GOLD);
     DrawText(TextFormat("SCORE BANK: %u pts  |  CREW XP: %u  |  NET: %s",
              app->bank_score, app->crew_xp, app->connected ? "ONLINE" : "CONNECTING..."),
              40, 68, 18, RAYWHITE);
@@ -108,7 +108,7 @@ void render_hangar_screen(ClientApp *app) {
              40, 600, 18, YELLOW);
 
     DrawRectangle(SCREEN_W / 2 - 220, 650, 440, 70, (app->condition_pct >= 20) ? DARKGREEN : MAROON);
-    DrawText("PRESS [ENTER] TO DEPLOY INTO BATTLE", SCREEN_W / 2 - 195, 675, 18, RAYWHITE);
+    DrawText(app->cfg.str_deploy_btn, SCREEN_W / 2 - 195, 675, 18, RAYWHITE);
 
     EndDrawing();
 }

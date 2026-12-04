@@ -2,58 +2,52 @@
 #include <raylib.h>
 #include "client_state.h"
 
-static Vector2 world_to_screen(Vec2i pos) {
-    float sx = (SCREEN_W * 0.5f) + ((float)pos.x / METER_MM) * PIXELS_PER_METER;
-    float sy = (SCREEN_H * 0.5f) - ((float)pos.y / METER_MM) * PIXELS_PER_METER;
-    return (Vector2){ sx, sy };
+static Vector2 world_to_screen(Vec2i wpos) {
+    float wx_m = (float)wpos.x / (float)METER_MM;
+    float wy_m = (float)wpos.y / (float)METER_MM;
+    return (Vector2){
+        (SCREEN_W * 0.5f) + (wx_m * PIXELS_PER_METER),
+        (SCREEN_H * 0.5f) - (wy_m * PIXELS_PER_METER)
+    };
 }
 
-static float angle_to_raylib_deg(int32_t a) {
-    return -(float)a * (360.0f / (float)ANGLE_FULL);
+static float angle_to_raylib_deg(int32_t ang) {
+    float deg = ((float)ang / (float)ANGLE_FULL) * 360.0f;
+    return -deg;
 }
 
-// Отрисовка стандартного тактического условного знака по классу техники
 static void draw_vehicle_tactical_symbol(Vector2 pos, uint8_t vclass, int32_t hull_yaw, Color col) {
     float deg = angle_to_raylib_deg(hull_yaw);
 
     if (vclass == VCLASS_LIGHT_TANK) {
-        // Легкий танк / бронеавтомобиль: ромб с точкой в центре
         DrawPolyLinesEx(pos, 4, 11.0f, deg, 2.0f, col);
         DrawCircleV(pos, 3.0f, col);
     } else if (vclass == VCLASS_HEAVY_TANK) {
-        // Тяжелый танк: жирный прямоугольник/ромб с двойной обводкой
         DrawPoly(pos, 4, 12.5f, deg, col);
         DrawPolyLinesEx(pos, 4, 15.0f, deg, 2.0f, col);
     } else if (vclass == VCLASS_SPG) {
-        // САУ / ПТ-САУ: треугольник, направленный по курсу орудия
         DrawPoly(pos, 3, 12.0f, deg, col);
     } else if (vclass == VCLASS_SPAAG) {
-        // ЗСУ: круг с зенитным лучом
         DrawCircleLines((int)pos.x, (int)pos.y, 10.0f, col);
         DrawLine((int)pos.x, (int)pos.y - 12, (int)pos.x, (int)pos.y + 12, col);
     } else if (vclass == VCLASS_TOWED_GUN) {
-        // Буксируемое орудие (ПТО/гаубица): перечеркнутый круг
         DrawCircleLines((int)pos.x, (int)pos.y, 8.0f, col);
         DrawLine((int)pos.x - 8, (int)pos.y - 8, (int)pos.x + 8, (int)pos.y + 8, col);
     } else {
-        // Средний танк (СТ) по умолчанию: классический тактический ромб
         DrawPoly(pos, 4, 10.5f, deg, col);
     }
 }
 
 void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     BeginDrawing();
-    ClearBackground((Color){ 235, 230, 215, 255 });
+    ClearBackground((Color){ 232, 226, 210, 255 });
 
-    for (int x = 0; x <= SCREEN_W; x += 100) {
-        DrawLine(x, 0, x, SCREEN_H, (Color){ 200, 195, 180, 255 });
-    }
-    for (int y = 0; y <= SCREEN_H; y += 100) {
-        DrawLine(0, y, SCREEN_W, y, (Color){ 200, 195, 180, 255 });
-    }
-
-    DrawCircleLines(SCREEN_W / 2, SCREEN_H / 2, 180, (Color){ 165, 120, 80, 140 });
-    DrawCircleLines(SCREEN_W / 2, SCREEN_H / 2, 280, (Color){ 165, 120, 80, 140 });
+    // Координатная сетка (шаг 100 метров)
+    int step_px = (int)(100.0f * PIXELS_PER_METER);
+    for (int x = SCREEN_W / 2; x < SCREEN_W; x += step_px) DrawLine(x, 0, x, SCREEN_H, (Color){ 200, 194, 178, 255 });
+    for (int x = SCREEN_W / 2; x > 0; x -= step_px)        DrawLine(x, 0, x, SCREEN_H, (Color){ 200, 194, 178, 255 });
+    for (int y = SCREEN_H / 2; y < SCREEN_H; y += step_px) DrawLine(0, y, SCREEN_W, y, (Color){ 200, 194, 178, 255 });
+    for (int y = SCREEN_H / 2; y > 0; y -= step_px)        DrawLine(0, y, SCREEN_W, y, (Color){ 200, 194, 178, 255 });
 
     // Отрисовка грунтов и водных преград (шоссе, река, брод, болото)
     for (uint8_t i = 0; i < app->map.surface_count; i++) {
@@ -63,40 +57,39 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         int h = (int)(((float)(sz->area.max_y - sz->area.min_y) / METER_MM) * PIXELS_PER_METER);
 
         Color col = BLANK;
-        if (sz->type == SURFACE_ASPHALT)           col = (Color){ 90, 90, 95, 180 };    // Серый асфальт
-        else if (sz->type == SURFACE_DEEP_WATER)   col = (Color){ 40, 110, 200, 170 };  // Синяя глубокая река
-        else if (sz->type == SURFACE_SHALLOW_FORD) col = (Color){ 110, 185, 220, 210 }; // Светлый брод
-        else if (sz->type == SURFACE_SWAMP)        col = (Color){ 105, 115, 55, 150 };  // Болотная топь
+        if (sz->type == SURFACE_ASPHALT)           col = (Color){ 90, 90, 95, 180 };
+        else if (sz->type == SURFACE_DEEP_WATER)   col = (Color){ 40, 110, 200, 170 };
+        else if (sz->type == SURFACE_SHALLOW_FORD) col = (Color){ 110, 185, 220, 210 };
+        else if (sz->type == SURFACE_SWAMP)        col = (Color){ 105, 115, 55, 150 };
 
         if (col.a > 0) DrawRectangle((int)tl.x, (int)tl.y, w, h, col);
     }
 
-    // Лесные массивы (зоны маскировки)
+    // Лесные массивы (маскировка)
     for (uint8_t i = 0; i < app->map.cover_count; i++) {
-        CoverZone *cz = &app->map.covers[i];
-        Vector2 c_scr = world_to_screen(cz->center);
-        float r_px = ((float)cz->radius_mm / METER_MM) * PIXELS_PER_METER;
-        DrawCircleV(c_scr, r_px, (Color){ 80, 140, 70, 65 });
-        DrawCircleLines((int)c_scr.x, (int)c_scr.y, r_px, (Color){ 60, 110, 50, 140 });
+        Vector2 c = world_to_screen(app->map.covers[i].center);
+        float r = ((float)app->map.covers[i].radius_mm / METER_MM) * PIXELS_PER_METER;
+        DrawCircleV(c, r, (Color){ 165, 195, 145, 140 });
+        DrawCircleLines((int)c.x, (int)c.y, r, (Color){ 90, 130, 75, 180 });
     }
 
-    // Здания и жесткие укрытия
+    // Непробиваемые препятствия и здания
     for (uint8_t i = 0; i < app->map.obstacle_count; i++) {
-        ObstacleBox *ob = &app->map.obstacles[i];
-        Vector2 top_left = world_to_screen((Vec2i){ ob->min_x, ob->max_y });
-        int w = (int)(((float)(ob->max_x - ob->min_x) / METER_MM) * PIXELS_PER_METER);
-        int h = (int)(((float)(ob->max_y - ob->min_y) / METER_MM) * PIXELS_PER_METER);
-        DrawRectangle((int)top_left.x, (int)top_left.y, w, h, (Color){ 65, 65, 70, 230 });
-        DrawRectangleLines((int)top_left.x, (int)top_left.y, w, h, BLACK);
+        ObstacleBox *b = &app->map.obstacles[i];
+        Vector2 tl = world_to_screen((Vec2i){ b->min_x, b->max_y });
+        int w = (int)(((float)(b->max_x - b->min_x) / METER_MM) * PIXELS_PER_METER);
+        int h = (int)(((float)(b->max_y - b->min_y) / METER_MM) * PIXELS_PER_METER);
+        DrawRectangle((int)tl.x, (int)tl.y, w, h, (Color){ 110, 105, 95, 255 });
+        DrawRectangleLines((int)tl.x, (int)tl.y, w, h, BLACK);
     }
 
     // 1. Атмосферное освещение (Утро / День / Вечер / Ночь)
     if (app->env.time_of_day == TIME_MORNING) {
-        DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 255, 190, 120, 35 }); // Рассветная дымка
+        DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 255, 190, 120, 35 });
     } else if (app->env.time_of_day == TIME_EVENING) {
-        DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 220, 110, 60, 50 });  // Закатный свет
+        DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 220, 110, 60, 50 });
     } else if (app->env.time_of_day == TIME_NIGHT) {
-        DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 10, 15, 35, 145 });    // Ночная темнота
+        DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 10, 15, 35, 145 });
     }
 
     // 2. Визуализация погоды (Туман, Дождь, Снег)
@@ -114,20 +107,11 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
 
     Vector2 me_scr = world_to_screen(app->pos);
 
-    // Круг радиосвязи (отображается только если рация включена на U)
     if (app->radio_active) {
         float radio_px = ((float)app->radio_range_mm / METER_MM) * PIXELS_PER_METER;
         DrawCircleLines((int)me_scr.x, (int)me_scr.y, radio_px, (Color){ 40, 100, 180, 90 });
     }
 
-    // Сектор обзора с учетом оптики и эффективности командира
-    // Круг радиосвязи (отображается только если рация включена на U)
-    if (app->radio_active) {
-        float radio_px = ((float)app->radio_range_mm / METER_MM) * PIXELS_PER_METER;
-        DrawCircleLines((int)me_scr.x, (int)me_scr.y, radio_px, (Color){ 40, 100, 180, 90 });
-    }
-
-    // Проверяем, установлен ли тепловизор (ID 4) и включен ли тумблер T
     bool has_thermal_mod = false;
     for (int i = 0; i < MAX_EQUIPPED_MODS; i++) {
         if (app->equipped_mods[i] == 4) has_thermal_mod = true;
@@ -144,24 +128,13 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     Color cone_col = thermal_working ? (Color){ 50, 220, 180, 55 } : (Color){ 60, 160, 80, 45 };
     DrawCircleSector(me_scr, view_range, ray_deg - half_fov_deg, ray_deg + half_fov_deg, 24, cone_col);
 
-    // Другие танки и призраки тактической памяти
+    // Контакты разведки (союзники, видимые враги и акустический пеленг)
     for (int i = 0; i < MAX_PLAYERS; i++) {
         TrackedContact *tc = &app->tracked[i];
-        if (!tc->active) continue;
+        if (!tc->active || (now_ms - tc->last_seen_ms > 2000)) continue;
 
-        uint32_t age = now_ms - tc->last_seen_ms;
-        if (age > 15000) {
-            tc->active = false;
-            continue;
-        }
-
-        bool is_stale = (age > 250);
         Vector2 p_scr = world_to_screen(tc->pos);
-        Color col = (tc->team_id == app->my_team) ? BLUE : RED;
-        if (is_stale) col.a = 90;
-
         if (tc->source == CONTACT_AUDIO_PING) {
-            // Акустический пеленг (звук двигателя, движения или выстрела за укрытием)
             float pulse = 14.0f + (float)((now_ms / 40) % 12);
             DrawCircleLines((int)p_scr.x, (int)p_scr.y, pulse, Fade(ORANGE, 0.85f));
             DrawCircleLines((int)p_scr.x, (int)p_scr.y, pulse * 0.6f, Fade(GOLD, 0.6f));
@@ -169,25 +142,15 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
             continue;
         }
 
+        Color col = (tc->team_id == app->my_team) ? BLUE : ((tc->source == CONTACT_DIRECT_VISION) ? RED : ORANGE);
         draw_vehicle_tactical_symbol(p_scr, tc->vehicle_class, tc->hull_yaw, col);
-        if (tc->team_id == app->my_team && !is_stale) {
-            DrawText(TextFormat("ALLY %u [F:%u%%]", tc->player_id, tc->fuel_pct),
-                     (int)p_scr.x + 12, (int)p_scr.y - 8, 12, col);
-        } else {
-            DrawText(TextFormat("ID:%u%s", tc->player_id, is_stale ? " (?)" : ""),
-                     (int)p_scr.x + 12, (int)p_scr.y - 8, 12, col);
-        }
+
+        float t_rad = ((float)tc->turret_yaw / (float)ANGLE_FULL) * 2.0f * 3.14159265f;
+        DrawLineEx(p_scr, (Vector2){ p_scr.x + cosf(t_rad) * 18.0f, p_scr.y - sinf(t_rad) * 18.0f }, 3.0f, col);
+        DrawText(TextFormat("P%u [%u%%]", tc->player_id, tc->condition_pct), (int)p_scr.x - 18, (int)p_scr.y - 24, 12, col);
     }
 
-    // Вспышка попадания / разрыва снаряда
-    if (app->has_impact_fx && (now_ms - app->last_impact_ms < 1500)) {
-        Vector2 imp_scr = world_to_screen(app->last_impact_pos);
-        float alpha = 1.0f - ((float)(now_ms - app->last_impact_ms) / 1500.0f);
-        DrawCircleV(imp_scr, 14.0f, Fade(ORANGE, alpha));
-        DrawCircleLines((int)imp_scr.x, (int)imp_scr.y, 22.0f, Fade(RED, alpha));
-    }
-    
-    // Отрисовка активных дымовых завес (плывут по ветру и постепенно рассеиваются)
+    // Дымовые завесы
     for (uint8_t s = 0; s < app->smoke_count; s++) {
         SmokeCloudNet *sc = &app->smokes[s];
         Vector2 sc_scr = world_to_screen(sc->pos);
@@ -197,50 +160,40 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         DrawCircleLines((int)sc_scr.x, (int)sc_scr.y, r_px, Fade(GRAY, 0.5f));
     }
 
+    // Вспышка попадания
+    if (app->has_impact_fx && (now_ms - app->last_impact_ms < 700)) {
+        Vector2 fx = world_to_screen(app->last_impact_pos);
+        DrawCircleV(fx, 14.0f, Fade(YELLOW, 0.85f));
+        DrawCircleLines((int)fx.x, (int)fx.y, 20.0f, RED);
+    }
+
     // Свой танк
     draw_vehicle_tactical_symbol(me_scr, app->vehicle_class, app->hull_yaw, DARKGREEN);
-    float rad = -(float)app->turret_yaw * (2.0f * PI / (float)ANGLE_FULL);
-    Vector2 barrel_end = { me_scr.x + cosf(rad) * 20.0f, me_scr.y + sinf(rad) * 20.0f };
-    DrawLineEx(me_scr, barrel_end, 3.0f, BLACK);
+    float my_t_rad = ((float)app->turret_yaw / (float)ANGLE_FULL) * 2.0f * 3.14159265f;
+    DrawLineEx(me_scr, (Vector2){ me_scr.x + cosf(my_t_rad) * 20.0f, me_scr.y - sinf(my_t_rad) * 20.0f }, 3.5f, BLACK);
 
     // Панель телеметрии (HUD)
-    DrawRectangle(10, 10, 445, 275, (Color){ 30, 35, 30, 220 });
-    DrawText(TextFormat("ID:%u | HP:%u%% | Conc:%u%% | Bank:%u (+%u)",
-             app->my_id, app->condition_pct, app->crew.concussion_pct,
-             app->bank_score, app->session_score),
+    DrawRectangle(10, 10, 460, 275, Fade(BLACK, 0.78f));
+    DrawText(TextFormat("ID:%u | %s:%u%% | Conc:%u%% | %s:%u (+%u)",
+             app->my_id, app->cfg.str_hull, app->condition_pct, app->crew.concussion_pct,
+             app->cfg.str_bank, app->bank_score, app->session_score),
              20, 18, 15, app->is_destroyed ? RED : RAYWHITE);
-    int32_t alt_m = map_get_elevation_mm(&app->map, app->pos) / METER_MM;
-    DrawText(TextFormat("Pos:(%d,%d)m Alt:+%dm | Spd:%d/%d | Fuel:%u/%uL%s",
-             app->pos.x / 1000, app->pos.y / 1000, alt_m,
-             (app->speed_mm_s * 36) / 10000, (app->max_speed_mm_s * 36) / 10000,
-             app->fuel_ml / 1000, app->max_fuel_l,
-             app->fuel_leaking ? " [LEAK!]" : ""), 20, 40, 14, LIGHTGRAY);
-    SurfaceType surf = map_get_surface_at(&app->map, app->pos);
-    const char *surf_name = "PLOWED FIELD (70%)";
-    if (surf == SURFACE_ASPHALT)           surf_name = "ASPHALT ROAD (100%)";
-    else if (surf == SURFACE_DIRT_ROAD)    surf_name = "DIRT ROAD (85%)";
-    else if (surf == SURFACE_SHALLOW_FORD) surf_name = "SHALLOW FORD (45%)";
-    else if (surf == SURFACE_SWAMP)        surf_name = "SWAMP / BOG (25% - DANGER!)";
-    else if (surf == SURFACE_DEEP_WATER)   surf_name = "DEEP WATER (NEED OPVT!)";
 
-    DrawText(TextFormat("Surface: %s%s", surf_name, app->is_bogged_down ? " [STUCK! PRESS G]" : ""),
-             20, 212, 14, app->is_bogged_down ? RED : SKYBLUE);
-
-    DrawText(TextFormat("CREW -> CMD:%u%% (%ums) | GUN:%u%% | LDR:%u%% | DRV:%u%%",
-             app->crew.posts[POST_COMMANDER].efficiency, crew_get_command_delay_ms(&app->crew),
+    DrawText(TextFormat("%s: C:%u%% G:%u%% L:%u%% D:%u%%",
+             app->cfg.str_crew,
+             app->crew.posts[POST_COMMANDER].efficiency,
              app->crew.posts[POST_GUNNER].efficiency,
              app->crew.posts[POST_LOADER].efficiency,
-             app->crew.posts[POST_DRIVER].efficiency), 20, 64, 14, GOLD);
+             app->crew.posts[POST_DRIVER].efficiency), 20, 42, 14, SKYBLUE);
+
+    DrawText(TextFormat("%s:%u/%uL | %s:%d km/h",
+             app->cfg.str_fuel, app->fuel_ml / 1000, app->max_fuel_l,
+             app->cfg.str_speed, (app->speed_mm_s * 36) / 10000), 20, 64, 14, LIGHTGRAY);
 
     if (app->crew.is_field_repairing) {
         uint8_t pct = (app->crew.repair_target_ms > 0)
                       ? (uint8_t)((app->crew.repair_progress_ms * 100) / app->crew.repair_target_ms) : 0;
-        DrawText(TextFormat("FIELD REPAIR / HEAL: %u%% (DO NOT MOVE!)", pct), 20, 88, 15, ORANGE);
-    } else {
-    if (app->crew.is_field_repairing) {
-        uint8_t pct = (app->crew.repair_target_ms > 0)
-                      ? (uint8_t)((app->crew.repair_progress_ms * 100) / app->crew.repair_target_ms) : 0;
-        DrawText(TextFormat("FIELD REPAIR / HEAL: %u%% (DO NOT MOVE!)", pct), 20, 88, 15, ORANGE);
+        DrawText(TextFormat("FIELD REPAIR / HEAL: %u%% (DO NOT MOVE!)", pct), 20, 88, 14, ORANGE);
     } else {
         const char *sh_name = "AP";
         if (app->selected_shell == SHELL_HE) sh_name = "HE";
@@ -249,26 +202,30 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         DrawText(TextFormat("Shell[1-3]:%s (AP:%u HE:%u SMK:%u) | MG[V]:%u | Grn[X]:%u",
                  sh_name, app->ammo_ap, app->ammo_he, app->ammo_smoke, app->ammo_mg, app->smoke_grenades),
                  20, 88, 13, YELLOW);
-
-
     }
 
-    DrawText(TextFormat("Last Event: %s",
-             (app->combat_status_msg[0] != '\0') ? app->combat_status_msg : "None"), 20, 114, 15, SKYBLUE);
-    DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire | H: Repair | F: Assist | G: Winch", 20, 142, 12, GREEN);
-    DrawText("1-3: AP/HE/SMK | X: Smoke Grn | E: Hatch | C: Camo | B: Hangar", 20, 164, 12, GREEN);
-
-    if (app->warn_flags != 0) {
-        DrawText(TextFormat("WARN: %s %s (Value: %u)",
-                 (app->warn_flags & 1) ? "[OVERWEIGHT]" : "",
-                 (app->warn_flags & 2) ? "[LOW POWER]" : "",
-                 app->vehicle_value), 20, 188, 15, RED);
-    } else {
-        DrawText(TextFormat("Vehicle Value: %u pts | Engine [R]: %s",
-                 app->vehicle_value, app->engine_running ? "ON" : "OFF"), 20, 188, 15, LIME);
+    if (app->combat_status_msg[0] != '\0') {
+        DrawText(app->combat_status_msg, 20, 114, 14, GOLD);
     }
 
-    // Часы, время суток, погода и влажность грунта
+    DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire | V: MG | X: Smoke", 20, 142, 12, GREEN);
+    DrawText("H: Repair | F: Assist | G: Winch | E: Hatch | R: Eng | B: Hangar", 20, 162, 12, GREEN);
+    DrawText(TextFormat("Pos: (%d m, %d m) | Elev: %d m",
+             app->pos.x / METER_MM, app->pos.y / METER_MM,
+             map_get_elevation_mm(&app->map, app->pos) / METER_MM), 20, 186, 13, LIGHTGRAY);
+
+    SurfaceType surf = map_get_surface_at(&app->map, app->pos);
+    const char *surf_name = "PLOWED FIELD (70%)";
+    if (surf == SURFACE_ASPHALT)           surf_name = "ASPHALT ROAD (100%)";
+    else if (surf == SURFACE_DIRT_ROAD)    surf_name = "DIRT ROAD (85%)";
+    else if (surf == SURFACE_SHALLOW_FORD) surf_name = "SHALLOW FORD (45%)";
+    else if (surf == SURFACE_SWAMP)        surf_name = "SWAMP / BOG (25% - DANGER!)";
+    else if (surf == SURFACE_DEEP_WATER)   surf_name = "DEEP WATER (NEED OPVT!)";
+
+    DrawText(TextFormat("%s: %s%s", app->cfg.str_surface, surf_name,
+             app->is_bogged_down ? " [STUCK! PRESS G]" : ""),
+             20, 212, 14, app->is_bogged_down ? RED : SKYBLUE);
+
     uint32_t hh = (app->env.world_time_sec / 3600) % 24;
     uint32_t mm = (app->env.world_time_sec % 3600) / 60;
     const char *tod_str = "DAY";
@@ -281,15 +238,15 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     else if (app->env.weather == WEATHER_SNOW) w_str = "SNOW";
     else if (app->env.weather == WEATHER_FOG) w_str = "FOG";
 
-    DrawText(TextFormat("Time: %02u:%02u (%s) | Weather: %s | Wet: %u%%",
-             hh, mm, tod_str, w_str, app->env.ground_wetness_pct), 20, 236, 14, GOLD);
+    DrawText(TextFormat("%s: %02u:%02u (%s) | %s: %s | Wet: %u%%",
+             app->cfg.str_time, hh, mm, tod_str,
+             app->cfg.str_weather, w_str, app->env.ground_wetness_pct), 20, 236, 14, GOLD);
 
-    DrawText(TextFormat("Batt:%u%% | [T] Therm:%s | [U] Radio:%s",
-             (uint32_t)app->battery_charge_pct,
-             app->thermal_active ? "ON" : "OFF",
-             app->radio_active ? "ON" : "SILENT"), 20, 256, 14,
+    DrawText(TextFormat("%s:%u%% | [T] %s:%s | [U] %s:%s",
+             app->cfg.str_battery, (uint32_t)app->battery_charge_pct,
+             app->cfg.str_thermal, app->thermal_active ? "ON" : "OFF",
+             app->cfg.str_radio, app->radio_active ? "ON" : "SILENT"), 20, 256, 14,
              (app->battery_charge_pct < 20.0f) ? RED : SKYBLUE);
-    }
-    
+
     EndDrawing();
 }

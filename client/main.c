@@ -11,6 +11,7 @@ int main(int argc, char **argv) {
     int32_t start_y_m     = (argc > 4) ? atoi(argv[4]) : 0;
 
     ClientApp app = {0};
+    config_load_from_file(&app.cfg, "client/controls.ini");
     snprintf(app.callsign, sizeof(app.callsign), "%s", callsign);
     app.pos = (Vec2i){ start_x_m * METER_MM, start_y_m * METER_MM };
     app.engine_running = true;

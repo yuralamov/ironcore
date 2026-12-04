@@ -12,6 +12,7 @@
 #include "../common/physics_collision.h"
 #include "../common/environment.h"
 #include "../common/catalog.h"
+#include "config_loader.h"
 
 #define SCREEN_W 1200
 #define SCREEN_H 800
@@ -114,6 +115,9 @@ typedef struct {
     
     // Поля атмосферы
     WorldEnvironment env;
+    
+    // Конфиг клиента
+    ClientConfig cfg;
 } ClientApp;
 
 // Функции сетевого модуля (net_client.c)

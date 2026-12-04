@@ -5,13 +5,13 @@
 #include "client_state.h"
 
 void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
-    if (IsKeyPressed(KEY_B)) {
+    if (IsKeyPressed(app->cfg.keys[ACT_RETURN_HANGAR])) {
         net_send_hangar_action(app, HANGAR_ACT_RETURN_HANGAR, 0);
         return;
     }
     
     // Самовытягивание лебедкой по клавише G (если увязли в болоте)
-    if (IsKeyPressed(KEY_G) && app->is_bogged_down) {
+    if (IsKeyPressed(app->cfg.keys[ACT_WINCH_PULL]) && app->is_bogged_down) {
         net_send_winch_pull(app);
     }
     
@@ -50,7 +50,7 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     }
 
     // 2. Полевой ремонт и перевязка (клавиша H, ТОЛЬКО при полной остановке и наличии повреждений!)
-    if (IsKeyPressed(KEY_H) && app->speed_mm_s == 0 && !app->crew.is_field_repairing && needs_repair) {
+    if (IsKeyPressed(app->cfg.keys[ACT_SELF_REPAIR]) && app->speed_mm_s == 0 && !app->crew.is_field_repairing && needs_repair) {
         app->crew.is_field_repairing = true;
         app->crew.repair_progress_ms = 0;
         float repair_speed = (driver_eff * 0.7f + cmd_eff * 0.3f);
@@ -85,7 +85,7 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
 
     // Полевая помощь ближайшему союзнику рядом (< 15 м) по клавише F при остановке
     static uint32_t last_assist_ms = 0;
-    if (IsKeyPressed(KEY_F) && app->speed_mm_s == 0 && (now_ms - last_assist_ms >= 3000)) {
+    if (IsKeyPressed(app->cfg.keys[ACT_ASSIST_ALLY]) && app->speed_mm_s == 0 && (now_ms - last_assist_ms >= 3000)) {
         for (int i = 0; i < MAX_PLAYERS; i++) {
             TrackedContact *tc = &app->tracked[i];
             if (!tc->active || tc->team_id != app->my_team) continue;
@@ -101,12 +101,12 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     uint32_t cmd_delay = crew_get_command_delay_ms(&app->crew);
     static uint32_t pending_shoot_time = 0;
 
-    if (IsKeyPressed(KEY_ONE))   app->selected_shell = SHELL_AP;
-    if (IsKeyPressed(KEY_TWO))   app->selected_shell = SHELL_HE;
-    if (IsKeyPressed(KEY_THREE)) app->selected_shell = SHELL_SMOKE;
-    if (IsKeyPressed(KEY_X))     net_send_smoke_launch(app);
-    if (IsKeyPressed(KEY_E))   app->commander_exposed = !app->commander_exposed;
-    if (IsKeyPressed(KEY_R)) {
+    if (IsKeyPressed(app->cfg.keys[ACT_SHELL_AP]))    app->selected_shell = SHELL_AP;
+    if (IsKeyPressed(app->cfg.keys[ACT_SHELL_HE]))    app->selected_shell = SHELL_HE;
+    if (IsKeyPressed(app->cfg.keys[ACT_SHELL_SMOKE])) app->selected_shell = SHELL_SMOKE;
+    if (IsKeyPressed(app->cfg.keys[ACT_SMOKE_GRENADE]))     net_send_smoke_launch(app);
+    if (IsKeyPressed(app->cfg.keys[ACT_TOGGLE_HATCH]))   app->commander_exposed = !app->commander_exposed;
+    if (IsKeyPressed(app->cfg.keys[ACT_TOGGLE_ENGINE])) {
         if (!app->engine_running && app->battery_charge_pct < 5.0f) {
             snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "BATTERY DEAD! Cannot start engine!");
         } else {
@@ -120,15 +120,15 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         app->radio_active = false;
     }
 
-    if (IsKeyPressed(KEY_C) && app->speed_mm_s == 0) app->camo_net = !app->camo_net;
-    if (IsKeyPressed(KEY_T)) app->thermal_active = !app->thermal_active; // Тумблер тепловизора
-    if (IsKeyPressed(KEY_U)) app->radio_active   = !app->radio_active;   // Тумблер рации / радиомолчание
+    if (IsKeyPressed(app->cfg.keys[ACT_TOGGLE_CAMO]) && app->speed_mm_s == 0) app->camo_net = !app->camo_net;
+    if (IsKeyPressed(app->cfg.keys[ACT_TOGGLE_THERMAL])) app->thermal_active = !app->thermal_active; // Тумблер тепловизора
+    if (IsKeyPressed(app->cfg.keys[ACT_TOGGLE_RADIO])) app->radio_active   = !app->radio_active;   // Тумблер рации / радиомолчание
 
     float reload_factor = (loader_eff * 0.8f + cmd_eff * 0.2f);
     if (reload_factor < 0.25f) reload_factor = 0.25f;
     uint32_t reload_ms = (uint32_t)(3000.0f / reload_factor);
 
-    if (IsKeyPressed(KEY_SPACE) && (now_ms - app->last_shot_ms >= reload_ms) && pending_shoot_time == 0) {
+    if (IsKeyPressed(app->cfg.keys[ACT_FIRE_MAIN]) && (now_ms - app->last_shot_ms >= reload_ms) && pending_shoot_time == 0) {
         if (cmd_delay == 0) {
             net_send_shoot(app, now_ms);
         } else {
@@ -142,15 +142,15 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
 
     // Стрельба очередью из спаренного/зенитного пулемета при удержании клавиши V (~8 выстр/сек)
     static uint32_t last_mg_ms = 0;
-    if (IsKeyDown(KEY_V) && (now_ms - last_mg_ms >= 120)) {
+    if (IsKeyDown(app->cfg.keys[ACT_FIRE_MG]) && (now_ms - last_mg_ms >= 120)) {
         last_mg_ms = now_ms;
         net_send_mg_burst(app);
     }
 
     // 4. Поворот башни
     int32_t turret_turn = (int32_t)(900.0f * gunner_eff * dt);
-    if (IsKeyDown(KEY_LEFT))  app->turret_yaw = angle_norm(app->turret_yaw + turret_turn);
-    if (IsKeyDown(KEY_RIGHT)) app->turret_yaw = angle_norm(app->turret_yaw - turret_turn);
+    if (IsKeyDown(app->cfg.keys[ACT_TURRET_LEFT]))  app->turret_yaw = angle_norm(app->turret_yaw + turret_turn);
+    if (IsKeyDown(app->cfg.keys[ACT_TURRET_RIGHT])) app->turret_yaw = angle_norm(app->turret_yaw - turret_turn);
 
     // 5. Движение корпуса с учетом уклона холмов, леса и повреждений двигателя
     if (app->engine_running && app->fuel_ml > 0 && !app->is_bogged_down) {
@@ -169,7 +169,7 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         float mob_factor = driver_eff * eng_factor * terrain_factor * (0.4f + 0.6f * (app->condition_pct / 100.0f));
 
         // Кинематика поворота в зависимости от типа движителя
-        bool is_turning = (IsKeyDown(KEY_A) || IsKeyDown(KEY_D));
+        bool is_turning = (IsKeyDown(app->cfg.keys[ACT_STEER_LEFT]) || IsKeyDown(app->cfg.keys[ACT_STEER_RIGHT]));
         float turn_ability = 1.0f;
         if (app->drive_type == DRIVE_WHEELED || app->drive_type == DRIVE_HALFTRACK) {
             // Колесная машина поворачивает только при движении (пропорционально скорости)
@@ -184,21 +184,21 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         int32_t hull_turn = (int32_t)(600.0f * mob_factor * turn_ability * dt);
         int32_t steer_dir = (app->speed_mm_s < 0 && app->drive_type != DRIVE_TRACKED) ? -1 : 1;
 
-        if (IsKeyDown(KEY_A)) {
+        if (IsKeyDown(app->cfg.keys[ACT_STEER_LEFT])) {
             app->hull_yaw = angle_norm(app->hull_yaw + hull_turn * steer_dir);
             app->turret_yaw = angle_norm(app->turret_yaw + hull_turn * steer_dir);
         }
-        if (IsKeyDown(KEY_D)) {
+        if (IsKeyDown(app->cfg.keys[ACT_STEER_RIGHT])) {
             app->hull_yaw = angle_norm(app->hull_yaw - hull_turn * steer_dir);
             app->turret_yaw = angle_norm(app->turret_yaw - hull_turn * steer_dir);
         }
 
         int32_t max_fwd = (int32_t)((float)app->max_speed_mm_s * mob_factor);
-        if (IsKeyDown(KEY_W)) {
+        if (IsKeyDown(app->cfg.keys[ACT_THROTTLE_UP])) {
             app->speed_mm_s += (int32_t)(8000.0f * mob_factor * dt);
             if (app->speed_mm_s > max_fwd) app->speed_mm_s = max_fwd;
             app->camo_net = false;
-        } else if (IsKeyDown(KEY_S)) {
+        } else if (IsKeyDown(app->cfg.keys[ACT_THROTTLE_DOWN])) {
             app->speed_mm_s -= (int32_t)(8000.0f * mob_factor * dt);
             if (app->speed_mm_s < -5000) app->speed_mm_s = -5000;
             app->camo_net = false;
