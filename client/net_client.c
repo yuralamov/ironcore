@@ -188,6 +188,11 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->in_battle = hs->in_battle;
                         snprintf(app->hangar_msg, sizeof(app->hangar_msg), "%s", hs->status_msg);
 
+                        app->smoke_grenades = 0;
+                        for (int i = 0; i < MAX_EQUIPPED_MODS; i++) {
+                            if (app->equipped_mods[i] == 9) app->smoke_grenades = 6;
+                        }
+
                         if (app->in_battle) {
                             app->is_destroyed = false;
                             app->engine_damaged = false;
