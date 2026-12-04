@@ -160,6 +160,15 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         Color col = (tc->team_id == app->my_team) ? BLUE : RED;
         if (is_stale) col.a = 90;
 
+        if (tc->source == CONTACT_AUDIO_PING) {
+            // Акустический пеленг (звук двигателя, движения или выстрела за укрытием)
+            float pulse = 14.0f + (float)((now_ms / 40) % 12);
+            DrawCircleLines((int)p_scr.x, (int)p_scr.y, pulse, Fade(ORANGE, 0.85f));
+            DrawCircleLines((int)p_scr.x, (int)p_scr.y, pulse * 0.6f, Fade(GOLD, 0.6f));
+            DrawText("AUDIO", (int)p_scr.x + 14, (int)p_scr.y - 6, 11, ORANGE);
+            continue;
+        }
+
         draw_vehicle_tactical_symbol(p_scr, tc->vehicle_class, tc->hull_yaw, col);
         if (tc->team_id == app->my_team && !is_stale) {
             DrawText(TextFormat("ALLY %u [F:%u%%]", tc->player_id, tc->fuel_pct),

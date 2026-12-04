@@ -8,7 +8,8 @@
 typedef enum {
     SHELL_AP = 1,    // Бронебойный (каморный/сплошной)
     SHELL_HE = 2,    // Осколочно-фугасный
-    SHELL_SMOKE = 3  // Дымовой снаряд (ставит завесу в точке падения)
+    SHELL_SMOKE = 3, // Дымовой снаряд (ставит завесу в точке падения)
+    SHELL_MG    = 4  // Пулеметная очередь (7.62 / 12.7 мм)
 } ShellType;
 
 typedef enum {
@@ -76,6 +77,16 @@ static inline ShellSpec ballistics_get_default_shell(ShellType type) {
             .base_pen_mm = 5,
             .pen_loss_per_km = 0,
             .explosive_g = 50
+        };
+    }
+    if (type == SHELL_MG) {
+        return (ShellSpec){
+            .type = SHELL_MG,
+            .caliber_mm = 12,
+            .muzzle_vel_mm_s = 820 * METER_MM,
+            .base_pen_mm = 16,
+            .pen_loss_per_km = 8,
+            .explosive_g = 0
         };
     }
     return (ShellSpec){

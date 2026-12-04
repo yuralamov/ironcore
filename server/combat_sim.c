@@ -69,6 +69,9 @@ void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t she
     } else if (shell_type == SHELL_SMOKE) {
         if (shooter->ammo_smoke == 0) return;
         shooter->ammo_smoke--;
+    } else if (shell_type == SHELL_MG) {
+        if (shooter->ammo_mg == 0) return;
+        shooter->ammo_mg--;
     } else {
         if (shooter->ammo_he == 0) return;
         shooter->ammo_he--;
@@ -195,6 +198,13 @@ void combat_update_projectiles(ServerWorld *world) {
                     pr->active = false;
                     hit_tank = true;
                     break;
+                }
+                
+                if (pr->spec.type == SHELL_MG && (tgt->state_flags & STATE_FLAG_COMMANDER_EXPOSED)) {
+                    hit_post = POST_COMMANDER;
+                    post_dmg = 35;
+                    hr.outcome = HIT_PENETRATION;
+                    hr.internal_damage = 5;
                 }
 
                 uint32_t dist = vec2i_dist(pr->start_pos, tgt->pos);

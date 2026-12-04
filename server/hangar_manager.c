@@ -164,7 +164,7 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
             p->ammo_ap = combat_shells / 2;
             p->ammo_he = combat_shells - p->ammo_ap;
         }
-
+        p->ammo_mg = 600;
         logger_log(LOG_INFO, "'%s' deployed into BATTLE! (Smoke grenades: %u)",
                    p->db_profile.callsign, p->smoke_grenades);
         hangar_send_sync(p, "Deployed to combat zone!");

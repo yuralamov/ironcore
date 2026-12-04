@@ -48,6 +48,7 @@ typedef struct {
     uint16_t ammo_smoke;       // Запас дымовых снарядов в БК
     uint8_t smoke_grenades;    // Остаток дымовых гранат в навесном модуле (пополнение только в ангаре!)
     uint32_t last_fire_tick; // Тик последнего выстрела (громкий звук слышен 3 секунды)
+    uint16_t ammo_mg; // Запас пулеметных патронов (ленты)
 } ServerPlayer;
 
 typedef struct {

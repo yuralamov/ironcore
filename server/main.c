@@ -60,6 +60,7 @@ static void apply_vehicle_config(ServerWorld *world, ServerPlayer *p, uint16_t c
     p->ammo_ap = combat_shells / 2;
     p->ammo_he = combat_shells - p->ammo_ap;
     p->smoke_grenades = p->tank_stats.smoke_grenade_cap;
+    p->ammo_mg = 600;
 }
 
 int main(void) {
