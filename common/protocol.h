@@ -45,6 +45,7 @@ typedef enum {
     PACKET_HANGAR_SYNC,   // Сервер -> Клиент: актуальное состояние ангара, банка и модулей
     PACKET_POSITION_CORRECTION, // Сервер -> Клиент: принудительный откат позиции (античит / коллизия)
     PACKET_WINCH_PULL           // Клиент -> Сервер: использование лебедки для самовытягивания из болота
+    PACKET_ENV_SYNC       // Сервер -> Клиент: время суток, погода, ветер и влажность грунта
 } PacketType;
 
 // Флаги состояния танка (битовая маска для экономии трафика)
@@ -220,6 +221,17 @@ typedef struct {
 typedef struct {
     uint8_t type;         // PACKET_WINCH_PULL
 } PacketWinchPull;
+
+// 16. Синхронизация атмосферы и времени суток (Сервер -> Клиент, Unsequenced / Periodic)
+typedef struct {
+    uint8_t type;              // PACKET_ENV_SYNC
+    uint32_t world_time_sec;   // Игровое время (0..86399 сек)
+    uint8_t time_of_day;       // TimeOfDay (1=Утро, 2=День, 3=Вечер, 4=Ночь)
+    uint8_t weather;           // WeatherType (1=Ясно, 2=Дождь, 3=Снег, 4=Туман)
+    int32_t wind_dir_yaw;      // Направление ветра
+    uint16_t wind_speed_mm_s;  // Скорость ветра (мм/с)
+    uint8_t ground_wetness_pct;// Размокание грунта (0..100%)
+} PacketEnvSync;
 
 #pragma pack(pop)
 

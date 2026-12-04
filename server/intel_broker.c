@@ -6,6 +6,9 @@ static uint32_t calc_vision_range(const ServerWorld *world, const ServerPlayer *
         range = (range * 175) / 100;
     }
 
+    uint32_t env_mult = env_get_vision_multiplier_pct(&world->env, obs->tank_stats.has_thermal);
+    range = (range * env_mult) / 100;
+
     if ((target->state_flags & STATE_FLAG_CAMO_NET_ACTIVE) &&
         !(target->state_flags & STATE_FLAG_ENGINE_RUNNING)) {
         range /= 2;

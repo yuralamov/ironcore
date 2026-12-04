@@ -56,6 +56,7 @@ int main(void) {
     ServerWorld world = {0};
     world.battle_seed = 0x5A17C0DE;
     map_init_default(&world.world_map);
+    env_init_default(&world.env);
     data_load_chassis(&world.catalog, "server/data/chassis.csv");
     data_load_modules(&world.catalog, "server/data/modules.csv");
 
@@ -176,6 +177,24 @@ int main(void) {
             world.current_tick++;
             combat_update_projectiles(&world);
             intel_broadcast_updates(&world);
+            env_update_server(&world.env, tick_ms, &world.battle_seed);
+            if (world.current_tick % TICK_RATE == 0) {
+                PacketEnvSync epkt = {
+                    .type = PACKET_ENV_SYNC,
+                    .world_time_sec = world.env.world_time_sec,
+                    .time_of_day = world.env.time_of_day,
+                    .weather = world.env.weather,
+                    .wind_dir_yaw = world.env.wind_dir_yaw,
+                    .wind_speed_mm_s = world.env.wind_speed_mm_s,
+                    .ground_wetness_pct = world.env.ground_wetness_pct
+                };
+                for (int i = 0; i < MAX_PLAYERS; i++) {
+                    if (world.players[i].is_connected && world.players[i].peer) {
+                        enet_peer_send(world.players[i].peer, 1,
+                                       enet_packet_create(&epkt, sizeof(epkt), ENET_PACKET_FLAG_UNSEQUENCED));
+                    }
+                }
+            }
         }
     }
 

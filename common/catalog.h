@@ -64,6 +64,7 @@ typedef struct {
     uint32_t total_value;       // Полная стоимость машины (для справедливой награды врагу!)
     bool has_snorkel;           // Установлено ОПВТ (труба для глубокой воды)
     bool has_winch;             // Установлена лебедка для самовытягивания и буксировки
+    bool has_thermal;
 } AssembledTankStats;
 
 typedef struct {
@@ -111,6 +112,7 @@ static inline AssembledTankStats catalog_assemble_vehicle(
         if (installed_mod_ids[i] == 0) continue;
         const ModuleSpec *m = catalog_find_module(cat, installed_mod_ids[i]);
         if (!m) continue;
+        if (m->id == 4) out.has_thermal = true; // Модуль ID 4 = Thermal_Imager_Gen2
         if (m->id == 7) out.has_snorkel = true;
         if (m->id == 8) out.has_winch = true;
 
@@ -143,6 +145,7 @@ static inline AssembledTankStats catalog_assemble_vehicle(
     if (out.net_power_w < 0) {
         vis_m = (int32_t)ch->base_vision_m;
         rad_m = (int32_t)ch->base_radio_m;
+        out.has_thermal = false;
     }
 
     out.vision_range_mm = (uint32_t)(vis_m > 50 ? vis_m : 50) * METER_MM;

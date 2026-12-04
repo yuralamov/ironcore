@@ -11,6 +11,7 @@
 #include "../common/crew_sim.h"
 #include "../common/catalog.h"
 #include "db_interface.h"
+#include "../common/environment.h"
 
 #define MAX_PROJECTILES 64
 #define TANK_RADIUS_MM 3000
@@ -59,6 +60,7 @@ typedef struct {
     uint32_t battle_seed;
     uint32_t current_tick;
     GameCatalog catalog;
+    WorldEnvironment env;
 } ServerWorld;
 
 // Модуль разведки и связи (intel_broker.c)
