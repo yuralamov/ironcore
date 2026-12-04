@@ -17,6 +17,37 @@ static void notify_combat_event(ServerWorld *world, const PacketCombatEvent *ev)
     }
 }
 
+static void combat_spawn_smoke(ServerWorld *world, Vec2i pos, uint32_t radius_mm, uint32_t duration_ms) {
+    for (int i = 0; i < MAX_SMOKE_CLOUDS; i++) {
+        ActiveSmokeCloud *sc = &world->smokes[i];
+        if (!sc->active) {
+            sc->active = true;
+            sc->pos = pos;
+            sc->radius_mm = radius_mm;
+            sc->remaining_ms = duration_ms;
+            sc->total_ms = duration_ms;
+            return;
+        }
+    }
+}
+
+void combat_launch_smoke_grenade(ServerWorld *world, uint8_t player_id) {
+    if (player_id >= MAX_PLAYERS) return;
+    ServerPlayer *p = &world->players[player_id];
+    if (!p->is_connected || !p->in_battle || p->crew.posts[POST_COMMANDER].health == 0) return;
+    if (!p->tank_stats.has_smoke_launcher || p->smoke_grenades == 0) return;
+
+    p->smoke_grenades--;
+    // Угол отстрела гранаты = текущее направление башни + угол установки модуля на башне
+    int32_t launch_yaw = angle_norm(p->turret_yaw + deg_to_angle(p->tank_stats.smoke_mount_deg));
+    Vec2i drop_pos = {
+        .x = p->pos.x + ((25000 * fixed_cos(launch_yaw)) >> TRIG_SHIFT),
+        .y = p->pos.y + ((25000 * fixed_sin(launch_yaw)) >> TRIG_SHIFT)
+    };
+    combat_spawn_smoke(world, drop_pos, 32000, 25000); // Радиус 32 м, длительность 25 сек
+    logger_log(LOG_COMBAT, "P%u launched smoke grenade (left: %u)", player_id, p->smoke_grenades);
+}
+
 static uint8_t pick_post_by_zone(HitZone zone, uint32_t *rng) {
     uint32_t r = xorshift32(rng) % 100;
     switch (zone) {
@@ -35,6 +66,9 @@ void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t she
     if (shell_type == SHELL_AP) {
         if (shooter->ammo_ap == 0) return;
         shooter->ammo_ap--;
+    } else if (shell_type == SHELL_SMOKE) {
+        if (shooter->ammo_smoke == 0) return;
+        shooter->ammo_smoke--;
     } else {
         if (shooter->ammo_he == 0) return;
         shooter->ammo_he--;
@@ -131,11 +165,15 @@ void combat_update_projectiles(ServerWorld *world) {
         };
 
         if (!map_has_line_of_sight(&world->world_map, pr->pos, next_pos)) {
-            PacketCombatEvent ev = {
-                .type = PACKET_COMBAT_EVENT, .shooter_id = pr->shooter_id, .target_id = 255,
-                .shell_type = (uint8_t)pr->spec.type, .outcome = HIT_NON_PENETRATION, .impact_pos = next_pos
-            };
-            notify_combat_event(world, &ev);
+            if (pr->spec.type == SHELL_SMOKE) {
+                combat_spawn_smoke(world, next_pos, 35000, 28000);
+            } else {
+                PacketCombatEvent ev = {
+                    .type = PACKET_COMBAT_EVENT, .shooter_id = pr->shooter_id, .target_id = 255,
+                    .shell_type = (uint8_t)pr->spec.type, .outcome = HIT_NON_PENETRATION, .impact_pos = next_pos
+                };
+                notify_combat_event(world, &ev);
+            }
             pr->active = false;
             continue;
         }
@@ -151,6 +189,13 @@ void combat_update_projectiles(ServerWorld *world) {
                 tgt->pos.x + TANK_RADIUS_MM, tgt->pos.y + TANK_RADIUS_MM
             };
             if (line_intersects_box(pr->pos, next_pos, &tank_box)) {
+                if (pr->spec.type == SHELL_SMOKE) {
+                    combat_spawn_smoke(world, tgt->pos, 35000, 28000);
+                    pr->active = false;
+                    hit_tank = true;
+                    break;
+                }
+
                 uint32_t dist = vec2i_dist(pr->start_pos, tgt->pos);
                 HitResult hr = ballistics_resolve_hit(&pr->spec, &tgt->armor,
                                                       pr->dir_yaw, tgt->hull_yaw, dist, &world->battle_seed);
@@ -214,7 +259,45 @@ void combat_update_projectiles(ServerWorld *world) {
         if (hit_tank) continue;
 
         pr->pos = next_pos;
-        if (vec2i_dist(pr->start_pos, pr->pos) >= pr->max_dist_mm) pr->active = false;
+        if (vec2i_dist(pr->start_pos, pr->pos) >= pr->max_dist_mm) {
+            if (pr->spec.type == SHELL_SMOKE) {
+                combat_spawn_smoke(world, pr->pos, 35000, 28000);
+            }
+            pr->active = false;
+        }
+    }
+
+    // Обновление дымовых завес (снос ветром и постепенное рассеивание)
+    uint32_t dt_ms = 1000 / TICK_RATE;
+    int32_t wind_step = (int32_t)(world->env.wind_speed_mm_s / TICK_RATE);
+    PacketSmokeSync spkt = { .type = PACKET_SMOKE_SYNC };
+
+    for (int s = 0; s < MAX_SMOKE_CLOUDS; s++) {
+        ActiveSmokeCloud *sc = &world->smokes[s];
+        if (!sc->active) continue;
+
+        if (sc->remaining_ms <= dt_ms) {
+            sc->active = false;
+            continue;
+        }
+        sc->remaining_ms -= dt_ms;
+        sc->pos.x += (wind_step * fixed_cos(world->env.wind_dir_yaw)) >> TRIG_SHIFT;
+        sc->pos.y += (wind_step * fixed_sin(world->env.wind_dir_yaw)) >> TRIG_SHIFT;
+        sc->radius_mm += 150;
+
+        if (spkt.cloud_count < MAX_SMOKE_CLOUDS) {
+            SmokeCloudNet *cn = &spkt.clouds[spkt.cloud_count++];
+            cn->pos = sc->pos;
+            cn->radius_mm = (uint16_t)(sc->radius_mm > 65000 ? 65000 : sc->radius_mm);
+            cn->density_pct = (uint8_t)((sc->remaining_ms * 100) / sc->total_ms);
+        }
+    }
+
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        if (world->players[i].is_connected && world->players[i].in_battle && world->players[i].peer) {
+            enet_peer_send(world->players[i].peer, 1,
+                           enet_packet_create(&spkt, sizeof(spkt), ENET_PACKET_FLAG_UNSEQUENCED));
+        }
     }
 }
 

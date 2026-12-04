@@ -78,6 +78,9 @@ typedef struct {
     bool has_snorkel;           // Установлено ОПВТ (труба для глубокой воды)
     bool has_winch;             // Установлена лебедка для самовытягивания и буксировки
     bool has_thermal;
+    bool has_smoke_launcher;    // Установлен ли модуль дымовых гранат
+    uint8_t smoke_grenade_cap;  // Запас гранат в модуле (6 шт., пополнение в ангаре)
+    int16_t smoke_mount_deg;    // Угол установки относительно башни (например, 135° вправо-назад)
 } AssembledTankStats;
 
 typedef struct {
@@ -128,6 +131,11 @@ static inline AssembledTankStats catalog_assemble_vehicle(
         if (m->id == 4) out.has_thermal = true; // Модуль ID 4 = Thermal_Imager_Gen2
         if (m->id == 7) out.has_snorkel = true;
         if (m->id == 8) out.has_winch = true;
+        if (m->id == 9) {
+            out.has_smoke_launcher = true;
+            out.smoke_grenade_cap = 6;
+            out.smoke_mount_deg = 135; // Отстрел вправо-назад для прикрытия отхода
+        }
 
         out.total_mass_kg = (uint32_t)((int32_t)out.total_mass_kg + m->mass_delta_kg);
         out.allowed_mass_kg = (uint32_t)((int32_t)out.allowed_mass_kg + m->payload_bonus_kg);

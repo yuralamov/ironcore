@@ -45,7 +45,9 @@ typedef enum {
     PACKET_HANGAR_SYNC,   // Сервер -> Клиент: актуальное состояние ангара, банка и модулей
     PACKET_POSITION_CORRECTION, // Сервер -> Клиент: принудительный откат позиции (античит / коллизия)
     PACKET_WINCH_PULL,          // Клиент -> Сервер: использование лебедки для самовытягивания из болота
-    PACKET_ENV_SYNC       // Сервер -> Клиент: время суток, погода, ветер и влажность грунта
+    PACKET_ENV_SYNC,      // Сервер -> Клиент: время суток, погода, ветер и влажность грунта
+    PACKET_SMOKE_LAUNCH,  // Клиент -> Сервер: отстрел дымовой гранаты из навесного модуля (клавиша X)
+    PACKET_SMOKE_SYNC     // Сервер -> Клиент: список активных дымовых завес на карте (с учетом сноса ветром)
 } PacketType;
 
 // Флаги состояния танка (битовая маска для экономии трафика)
@@ -239,6 +241,26 @@ typedef struct {
     uint16_t wind_speed_mm_s;  // Скорость ветра (мм/с)
     uint8_t ground_wetness_pct;// Размокание грунта (0..100%)
 } PacketEnvSync;
+
+#define MAX_SMOKE_CLOUDS 16
+
+typedef struct {
+    Vec2i pos;            // Текущий центр облака (смещается ветром)
+    uint16_t radius_mm;   // Текущий радиус облака (мм)
+    uint8_t density_pct;  // Плотность дыма (100% -> 0% по мере рассеивания)
+} SmokeCloudNet;
+
+// 17. Запрос на отстрел дымовой гранаты из модуля (Клиент -> Сервер, Reliable)
+typedef struct {
+    uint8_t type;         // PACKET_SMOKE_LAUNCH
+} PacketSmokeLaunch;
+
+// 18. Синхронизация активных дымовых завес (Сервер -> Клиент, Unsequenced)
+typedef struct {
+    uint8_t type;         // PACKET_SMOKE_SYNC
+    uint8_t cloud_count;
+    SmokeCloudNet clouds[MAX_SMOKE_CLOUDS];
+} PacketSmokeSync;
 
 #pragma pack(pop)
 

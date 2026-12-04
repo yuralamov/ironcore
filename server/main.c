@@ -54,9 +54,12 @@ static void apply_vehicle_config(ServerWorld *world, ServerPlayer *p, uint16_t c
     p->vehicle_class = ch->vehicle_class;
     p->drive_type = ch->drive_type;
     p->battery_ah = ch->battery_ah;
-    // Делим боекомплект пополам между бронебойными и осколочно-фугасными
-    p->ammo_ap = ch->ammo_capacity / 2;
-    p->ammo_he = ch->ammo_capacity - p->ammo_ap;
+    // Делим боекомплект
+    p->ammo_smoke = ch->ammo_capacity / 5;
+    uint16_t combat_shells = ch->ammo_capacity - p->ammo_smoke;
+    p->ammo_ap = combat_shells / 2;
+    p->ammo_he = combat_shells - p->ammo_ap;
+    p->smoke_grenades = p->tank_stats.smoke_grenade_cap;
 }
 
 int main(void) {
@@ -158,6 +161,8 @@ int main(void) {
                             combat_handle_self_repair(&world, id);
                         } else if (type == PACKET_WINCH_PULL && event.packet->dataLength == sizeof(PacketWinchPull)) {
                             movement_handle_winch_pull(&world, &world.players[id]);
+                        } else if (type == PACKET_SMOKE_LAUNCH && event.packet->dataLength == sizeof(PacketSmokeLaunch)) {
+                            combat_launch_smoke_grenade(&world, id);
                         }
                     }
                     enet_packet_destroy(event.packet);

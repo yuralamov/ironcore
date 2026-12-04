@@ -6,8 +6,9 @@
 #include "fixed_math.h"
 
 typedef enum {
-    SHELL_AP = 1, // Бронебойный (каморный/сплошной)
-    SHELL_HE = 2  // Осколочно-фугасный
+    SHELL_AP = 1,    // Бронебойный (каморный/сплошной)
+    SHELL_HE = 2,    // Осколочно-фугасный
+    SHELL_SMOKE = 3  // Дымовой снаряд (ставит завесу в точке падения)
 } ShellType;
 
 typedef enum {
@@ -65,6 +66,17 @@ static inline ShellSpec ballistics_get_default_shell(ShellType type) {
             .base_pen_mm = 12,
             .pen_loss_per_km = 0,
             .explosive_g = 620
+        };
+    }
+    if (type == SHELL_SMOKE) {
+        return (ShellSpec){
+            .type = SHELL_SMOKE,
+            .caliber_mm = 76,
+            .mass_g = 6200,
+            .muzzle_vel_mm_s = 650000,
+            .base_pen_mm = 5,
+            .explosive_g = 50,
+            .ricochet_angle = deg_to_angle(70)
         };
     }
     return (ShellSpec){

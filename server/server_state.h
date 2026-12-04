@@ -45,6 +45,8 @@ typedef struct {
     uint16_t ammo_ap;
     uint16_t ammo_he;
     uint16_t battery_ah;
+    uint16_t ammo_smoke;       // Запас дымовых снарядов в БК
+    uint8_t smoke_grenades;    // Остаток дымовых гранат в навесном модуле (пополнение только в ангаре!)
 } ServerPlayer;
 
 typedef struct {
@@ -59,6 +61,14 @@ typedef struct {
 } ActiveProjectile;
 
 typedef struct {
+    bool active;
+    Vec2i pos;
+    uint32_t radius_mm;
+    uint32_t remaining_ms;
+    uint32_t total_ms;
+} ActiveSmokeCloud;
+
+typedef struct {
     ServerPlayer players[MAX_PLAYERS];
     ActiveProjectile projectiles[MAX_PROJECTILES];
     BattleMap world_map;
@@ -66,6 +76,7 @@ typedef struct {
     uint32_t current_tick;
     GameCatalog catalog;
     WorldEnvironment env;
+    ActiveSmokeCloud smokes[MAX_SMOKE_CLOUDS];
 } ServerWorld;
 
 // Модуль разведки и связи (intel_broker.c)
@@ -93,5 +104,8 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
 // Функции валидатора
 bool movement_validate_report(ServerWorld *world, ServerPlayer *p, const PacketStateReport *rep, uint32_t now_ms);
 void movement_handle_winch_pull(ServerWorld *world, ServerPlayer *p);
+
+// Функция запуска дымовой гранаты
+void combat_launch_smoke_grenade(ServerWorld *world, uint8_t player_id);
 
 #endif // IRONCORE_SERVER_STATE_H

@@ -1,41 +1,40 @@
+#include <string.h>
 #include "server_state.h"
 
-static uint32_t calc_vision_range(const ServerWorld *world, const ServerPlayer *obs, const ServerPlayer *target) {
+static uint32_t calc_vision_range(const ServerWorld *world, const ServerPlayer *obs) {
     uint32_t range = obs->base_vision_mm;
     if (obs->state_flags & STATE_FLAG_COMMANDER_EXPOSED) {
         range = (range * 175) / 100;
     }
-
     bool thermal_active = (obs->tank_stats.has_thermal && (obs->state_flags & STATE_FLAG_THERMAL_ON));
     uint32_t env_mult = env_get_vision_multiplier_pct(&world->env, thermal_active);
     range = (range * env_mult) / 100;
-
-    if ((target->state_flags & STATE_FLAG_CAMO_NET_ACTIVE) &&
-        !(target->state_flags & STATE_FLAG_ENGINE_RUNNING)) {
-        range /= 2;
-    } else if (target->state_flags & STATE_FLAG_CAMO_NET_ACTIVE) {
-        range = (range * 75) / 100;
-    }
-
-    uint8_t cover = map_get_cover_bonus(&world->world_map, target->pos);
-    if (cover > 0 && cover < 95) {
-        range = (range * (100 - cover)) / 100;
-    }
     return range;
 }
 
 static bool has_radio_link(const ServerPlayer *a, const ServerPlayer *b) {
     if (a->team_id != b->team_id) return false;
-    // Если хотя бы один из абонентов ушел в радиомолчание (выключил рацию) — связи нет
     if (!(a->state_flags & STATE_FLAG_RADIO_ON) || !(b->state_flags & STATE_FLAG_RADIO_ON)) return false;
-    uint32_t r = (a->radio_range_mm < b->radio_range_mm) ? a->radio_range_mm : b->radio_range_mm;
-    return vec2i_dist_sq(a->pos, b->pos) <= (uint64_t)r * (uint64_t)r;
+    uint32_t max_r = (a->radio_range_mm < b->radio_range_mm) ? a->radio_range_mm : b->radio_range_mm;
+    return vec2i_dist_sq(a->pos, b->pos) <= (uint64_t)max_r * max_r;
+}
+
+static bool is_blocked_by_smoke(const ServerWorld *world, Vec2i from, Vec2i to) {
+    for (int s = 0; s < MAX_SMOKE_CLOUDS; s++) {
+        const ActiveSmokeCloud *sc = &world->smokes[s];
+        if (!sc->active || sc->remaining_ms < 4000) continue;
+        ObstacleBox sbox = {
+            sc->pos.x - (int32_t)sc->radius_mm, sc->pos.y - (int32_t)sc->radius_mm,
+            sc->pos.x + (int32_t)sc->radius_mm, sc->pos.y + (int32_t)sc->radius_mm
+        };
+        if (line_intersects_box(from, to, &sbox)) return true;
+    }
+    return false;
 }
 
 void intel_broadcast_updates(ServerWorld *world) {
-    bool direct_sight[MAX_PLAYERS][MAX_PLAYERS] = {0};
+    bool direct_spot[MAX_PLAYERS][MAX_PLAYERS] = {0};
 
-    // 1. Матрица прямого визуального обнаружения с учетом препятствий
     for (int i = 0; i < MAX_PLAYERS; i++) {
         ServerPlayer *obs = &world->players[i];
         if (!obs->is_connected || !obs->has_reported || !obs->in_battle) continue;
@@ -47,64 +46,77 @@ void intel_broadcast_updates(ServerWorld *world) {
             ServerPlayer *tgt = &world->players[j];
             if (i == j || !tgt->is_connected || !tgt->has_reported || !tgt->in_battle) continue;
 
-            uint32_t eff_range = calc_vision_range(world, obs, tgt);
-            if (is_in_vision_cone(obs->pos, obs->turret_yaw, fov, eff_range, tgt->pos) &&
-                map_has_line_of_sight(&world->world_map, obs->pos, tgt->pos)) {
-                direct_sight[i][j] = true;
+            if (obs->team_id == tgt->team_id) {
+                direct_spot[i][j] = true;
+                continue;
             }
+
+            uint32_t range = calc_vision_range(world, obs);
+            if (tgt->speed_mm_s == 0 && !(tgt->state_flags & STATE_FLAG_ENGINE_RUNNING)) {
+                range = (range * 70) / 100;
+            }
+            if (tgt->speed_mm_s == 0 && (tgt->state_flags & STATE_FLAG_CAMO_NET_ACTIVE)) {
+                range = (range * 50) / 100;
+            }
+            uint32_t cover_pct = map_get_cover_bonus(&world->world_map, tgt->pos);
+            if (cover_pct > 0) {
+                range = (range * (100 - cover_pct)) / 100;
+            }
+
+            if (vec2i_dist_sq(obs->pos, tgt->pos) > (uint64_t)range * range) continue;
+
+            int32_t bearing = vec2i_bearing(obs->pos, tgt->pos);
+            if (angle_abs_diff(obs->turret_yaw, bearing) > fov) continue;
+
+            if (!map_has_line_of_sight(&world->world_map, obs->pos, tgt->pos)) continue;
+            if (is_blocked_by_smoke(world, obs->pos, tgt->pos)) continue;
+
+            direct_spot[i][j] = true;
         }
     }
 
-    // 2. Формирование персональных пакетов разведки для каждого игрока
     for (int i = 0; i < MAX_PLAYERS; i++) {
         ServerPlayer *me = &world->players[i];
         if (!me->is_connected || !me->in_battle) continue;
 
-        PacketIntelUpdate pkt = {
-            .type = PACKET_INTEL_UPDATE,
-            .server_tick = world->current_tick
-        };
+        PacketIntelUpdate pkt = { .type = PACKET_INTEL_UPDATE, .server_tick = world->current_tick };
 
         for (int j = 0; j < MAX_PLAYERS; j++) {
             ServerPlayer *other = &world->players[j];
             if (i == j || !other->is_connected || !other->has_reported || !other->in_battle) continue;
 
             uint8_t source = 0;
-            if (direct_sight[i][j]) {
-                source = CONTACT_DIRECT_VISION;
-            } else if (me->team_id == other->team_id && has_radio_link(me, other)) {
-                source = CONTACT_RADIO_RELAY;
+            if (direct_spot[i][j]) {
+                source = CONTACT_DIRECT_LOS;
             } else {
-                for (int ally = 0; ally < MAX_PLAYERS; ally++) {
-                    ServerPlayer *al = &world->players[ally];
-                    if (ally == i || ally == j || !al->is_connected || !al->has_reported) continue;
-                    if (al->team_id == me->team_id && direct_sight[ally][j] && has_radio_link(me, al)) {
+                for (int k = 0; k < MAX_PLAYERS; k++) {
+                    if (k != i && world->players[k].is_connected && world->players[k].in_battle &&
+                        direct_spot[k][j] && has_radio_link(me, &world->players[k])) {
                         source = CONTACT_RADIO_RELAY;
                         break;
                     }
                 }
             }
 
-            if (source != 0) {
+            if (source > 0 && pkt.contact_count < MAX_PLAYERS) {
                 IntelContact *c = &pkt.contacts[pkt.contact_count++];
                 c->player_id = other->player_id;
                 c->team_id = other->team_id;
+                c->vehicle_class = other->vehicle_class;
                 c->source = source;
                 c->pos = other->pos;
                 c->hull_yaw = other->hull_yaw;
                 c->turret_yaw = other->turret_yaw;
-                c->state_flags = other->state_flags;
-                c->vehicle_class = other->vehicle_class;
-
-                if (me->team_id == other->team_id && has_radio_link(me, other)) {
-                    c->fuel_pct = (other->max_fuel_liters > 0)
-                                  ? (uint8_t)((other->fuel_liters * 100) / other->max_fuel_liters) : 0;
-                    c->condition_pct = other->condition_pct;
-                }
+                c->fuel_pct = (other->max_fuel_liters > 0)
+                              ? (uint8_t)((other->fuel_liters * 100) / other->max_fuel_liters) : 0;
+                c->condition_pct = other->condition_pct;
             }
         }
 
-        size_t sz = sizeof(PacketIntelUpdate) - sizeof(pkt.contacts) + (pkt.contact_count * sizeof(IntelContact));
-        enet_peer_send(me->peer, 1, enet_packet_create(&pkt, sz, ENET_PACKET_FLAG_UNSEQUENCED));
+        if (pkt.contact_count > 0) {
+            size_t sz = 6 + pkt.contact_count * sizeof(IntelContact);
+            ENetPacket *enet_pkt = enet_packet_create(&pkt, sz, ENET_PACKET_FLAG_UNSEQUENCED);
+            enet_peer_send(me->peer, 1, enet_pkt);
+        }
     }
 }
