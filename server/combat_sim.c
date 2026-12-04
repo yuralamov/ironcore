@@ -110,14 +110,18 @@ static void combat_check_tank_collisions(ServerWorld *world) {
 void combat_update_projectiles(ServerWorld *world) {
     combat_check_tank_collisions(world);
 
-    int32_t step_mm = (int32_t)(pr->spec.muzzle_vel_mm_s / TICK_RATE);
-    int32_t wind_step_mm = (int32_t)(world->env.wind_speed_mm_s / TICK_RATE);
-    Vec2i next_pos = {
-        .x = pr->pos.x + ((step_mm * fixed_cos(pr->dir_yaw)) >> TRIG_SHIFT)
-                       + ((wind_step_mm * fixed_cos(world->env.wind_dir_yaw)) >> TRIG_SHIFT),
-        .y = pr->pos.y + ((step_mm * fixed_sin(pr->dir_yaw)) >> TRIG_SHIFT)
-                       + ((wind_step_mm * fixed_sin(world->env.wind_dir_yaw)) >> TRIG_SHIFT)
-    };
+    for (int i = 0; i < MAX_PROJECTILES; i++) {
+        ActiveProjectile *pr = &world->projectiles[i];
+        if (!pr->active) continue;
+
+        int32_t step_mm = (int32_t)(pr->spec.muzzle_vel_mm_s / TICK_RATE);
+        int32_t wind_step_mm = (int32_t)(world->env.wind_speed_mm_s / TICK_RATE);
+        Vec2i next_pos = {
+            .x = pr->pos.x + ((step_mm * fixed_cos(pr->dir_yaw)) >> TRIG_SHIFT)
+                           + ((wind_step_mm * fixed_cos(world->env.wind_dir_yaw)) >> TRIG_SHIFT),
+            .y = pr->pos.y + ((step_mm * fixed_sin(pr->dir_yaw)) >> TRIG_SHIFT)
+                           + ((wind_step_mm * fixed_sin(world->env.wind_dir_yaw)) >> TRIG_SHIFT)
+        };
 
     for (int i = 0; i < MAX_PROJECTILES; i++) {
         ActiveProjectile *pr = &world->projectiles[i];
