@@ -94,6 +94,12 @@ typedef struct {
     uint16_t ammo_he;         // Остаток осколочно-фугасных снарядов
     uint16_t battery_ah;      // Паспортная емкость АКБ (А·ч)
     float battery_charge_pct; // Текущий заряд АКБ (0.0 .. 100.0%)
+
+    // Запас дымовых снарядов, гранат и список активных облаков дыма с сервера
+    uint16_t ammo_smoke;                    // Запас дымовых снарядов (клавиша 3)
+    uint8_t smoke_grenades;                 // Остаток гранат в модуле дыма (клавиша X)
+    uint8_t smoke_count;                    // Сколько активных завес на карте
+    SmokeCloudNet smokes[MAX_SMOKE_CLOUDS]; // Облака дыма от сервера
     
     // Профиль и состояние Ангара
     char callsign[32];
@@ -113,26 +119,29 @@ bool net_init(ClientApp *app, const char *server_ip);
 void net_update(ClientApp *app, uint32_t now_ms);
 void net_shutdown(ClientApp *app);
 
-// Функции графического модуля (render_board.c)
+// Функция графического модуля (render_board.c)
 void render_tactical_board(ClientApp *app, uint32_t now_ms);
 
-// Функции отправки выстрела
+// Функция отправки выстрела
 void net_send_shoot(ClientApp *app, uint32_t now_ms);
 
-// Функции управления и физики танка (tank_control.c)
+// Функция управления и физики танка (tank_control.c)
 void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms);
 
-// Функции помощи союзнику
+// Функция помощи союзнику
 void net_send_assist_repair(ClientApp *app, uint8_t ally_id);
 
 // Функция самолечения
 void net_send_self_repair(ClientApp *app);
 
-// Функции ангара
+// Функция ангара
 void net_send_hangar_action(ClientApp *app, uint8_t action, uint16_t param);
 void render_hangar_screen(ClientApp *app);
 
-// Функции лебедки
+// Функция лебедки
 void net_send_winch_pull(ClientApp *app);
+
+// Функция запуска дымовой гранаты
+void net_send_smoke_launch(ClientApp *app);
 
 #endif // IRONCORE_CLIENT_STATE_H

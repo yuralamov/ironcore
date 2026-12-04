@@ -177,6 +177,16 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         DrawCircleV(imp_scr, 14.0f, Fade(ORANGE, alpha));
         DrawCircleLines((int)imp_scr.x, (int)imp_scr.y, 22.0f, Fade(RED, alpha));
     }
+    
+    // Отрисовка активных дымовых завес (плывут по ветру и постепенно рассеиваются)
+    for (uint8_t s = 0; s < app->smoke_count; s++) {
+        SmokeCloudNet *sc = &app->smokes[s];
+        Vector2 sc_scr = world_to_screen(sc->pos);
+        float r_px = ((float)sc->radius_mm / METER_MM) * PIXELS_PER_METER;
+        unsigned char alpha = (unsigned char)((sc->density_pct * 210) / 100);
+        DrawCircleV(sc_scr, r_px, (Color){ 215, 220, 225, alpha });
+        DrawCircleLines((int)sc_scr.x, (int)sc_scr.y, r_px, Fade(GRAY, 0.5f));
+    }
 
     // Свой танк
     draw_vehicle_tactical_symbol(me_scr, app->vehicle_class, app->hull_yaw, DARKGREEN);
@@ -223,17 +233,20 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
                       ? (uint8_t)((app->crew.repair_progress_ms * 100) / app->crew.repair_target_ms) : 0;
         DrawText(TextFormat("FIELD REPAIR / HEAL: %u%% (DO NOT MOVE!)", pct), 20, 88, 15, ORANGE);
     } else {
-        DrawText(TextFormat("Shell [1/2]: %s (AP:%u HE:%u) | Hatch[E]:%s | Camo[C]:%s",
-                 (app->selected_shell == SHELL_AP) ? "AP" : "HE",
-                 app->ammo_ap, app->ammo_he,
-                 app->commander_exposed ? "OPEN" : "CLS",
-                 app->camo_net ? "ON" : "OFF"), 20, 88, 14, YELLOW);
+        const char *sh_name = "AP";
+        if (app->selected_shell == SHELL_HE) sh_name = "HE";
+        else if (app->selected_shell == SHELL_SMOKE) sh_name = "SMK";
+
+        DrawText(TextFormat("Shell[1-3]:%s (AP:%u HE:%u SMK:%u) | Grn[X]:%u",
+                 sh_name, app->ammo_ap, app->ammo_he, app->ammo_smoke, app->smoke_grenades),
+                 20, 88, 13, YELLOW);
+
     }
 
     DrawText(TextFormat("Last Event: %s",
              (app->combat_status_msg[0] != '\0') ? app->combat_status_msg : "None"), 20, 114, 15, SKYBLUE);
     DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire | H: Repair | F: Assist | G: Winch", 20, 142, 12, GREEN);
-    DrawText("1/2: AP/HE | E: Hatch | C: Camo | R: Engine | B: Return Hangar", 20, 164, 13, GREEN);
+    DrawText("1-3: AP/HE/SMK | X: Smoke Grn | E: Hatch | C: Camo | B: Hangar", 20, 164, 12, GREEN);
 
     if (app->warn_flags != 0) {
         DrawText(TextFormat("WARN: %s %s (Value: %u)",

@@ -63,8 +63,14 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->condition_pct = w->condition_pct;
                         app->vehicle_class = w->vehicle_class;
                         app->drive_type = w->drive_type;
-                        app->ammo_ap = w->ammo_capacity / 2;
-                        app->ammo_he = w->ammo_capacity - app->ammo_ap;
+                        app->ammo_smoke = w->ammo_capacity / 5;
+                        uint16_t combat_shells = w->ammo_capacity - app->ammo_smoke;
+                        app->ammo_ap = combat_shells / 2;
+                        app->ammo_he = combat_shells - app->ammo_ap;
+                        app->smoke_grenades = 0;
+                        for (int i = 0; i < MAX_EQUIPPED_MODS; i++) {
+                            if (app->equipped_mods[i] == 9) app->smoke_grenades = 6;
+                        }
                         app->battery_ah = w->battery_ah;
                         app->battery_charge_pct = 100.0f;
                         printf("[NET] Welcome! ID:%u | MaxSpeed:%d km/h | Vision:%um | Radio:%um | Value:%u\n",
@@ -204,6 +210,11 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->env.wind_dir_yaw = ep->wind_dir_yaw;
                         app->env.wind_speed_mm_s = ep->wind_speed_mm_s;
                         app->env.ground_wetness_pct = ep->ground_wetness_pct;
+                    } else if (type == PACKET_SMOKE_SYNC && event.packet->dataLength == sizeof(PacketSmokeSync)) {
+                        PacketSmokeSync *sp = (PacketSmokeSync *)event.packet->data;
+                        app->smoke_count = sp->cloud_count;
+                        if (app->smoke_count > MAX_SMOKE_CLOUDS) app->smoke_count = MAX_SMOKE_CLOUDS;
+                        memcpy(app->smokes, sp->clouds, app->smoke_count * sizeof(SmokeCloudNet));
                     }
                 }
                 enet_packet_destroy(event.packet);
@@ -258,6 +269,9 @@ void net_send_shoot(ClientApp *app, uint32_t now_ms) {
     if (app->selected_shell == SHELL_AP) {
         if (app->ammo_ap == 0) return;
         app->ammo_ap--;
+    } else if (app->selected_shell == SHELL_SMOKE) {
+        if (app->ammo_smoke == 0) return;
+        app->ammo_smoke--;
     } else {
         if (app->ammo_he == 0) return;
         app->ammo_he--;
@@ -303,5 +317,13 @@ void net_send_hangar_action(ClientApp *app, uint8_t action, uint16_t param) {
 void net_send_winch_pull(ClientApp *app) {
     if (!app->connected || app->is_destroyed) return;
     PacketWinchPull pkt = { .type = PACKET_WINCH_PULL };
+    enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
+}
+
+// Функция отправки отстрела дымовой гранаты
+void net_send_smoke_launch(ClientApp *app) {
+    if (!app->connected || app->is_destroyed || app->smoke_grenades == 0) return;
+    app->smoke_grenades--;
+    PacketSmokeLaunch pkt = { .type = PACKET_SMOKE_LAUNCH };
     enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }

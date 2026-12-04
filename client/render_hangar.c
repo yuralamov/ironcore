@@ -23,6 +23,7 @@ void render_hangar_screen(ClientApp *app) {
     if (IsKeyPressed(KEY_SIX))   net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 6); // APU Generator (500)
     if (IsKeyPressed(KEY_SEVEN)) net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 7); // OPVT Snorkel (350)
     if (IsKeyPressed(KEY_EIGHT)) net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 8); // Heavy Winch (600)
+    if (IsKeyPressed(KEY_NINE)) net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 9); // Smoke Grenade Launcher (400)
 
     // Демонтаж модулей со слотов (80% возврат): клавиши Q, W, E, R, T, Y
     if (IsKeyPressed(KEY_Q)) net_send_hangar_action(app, HANGAR_ACT_UNEQUIP_SLOT, 0);
@@ -68,10 +69,11 @@ void render_hangar_screen(ClientApp *app) {
 
     DrawText("INSTALLED MODULE SLOTS (Unequip 80% refund: Q, W, E, R, T, Y):", 40, 260, 15, ORANGE);
     const char *slot_keys[6] = { "Q", "W", "E", "R", "T", "Y" };
-    const char *mod_names[9] = {
+    const char *mod_names[10] = {
         "Empty", "V-2 Boosted Engine", "Reinforced Torsion Bars",
         "Kontakt-1 ERA Kit", "Thermal Imager Gen2", "SatCom Terminal",
-        "APU Generator", "OPVT Snorkel Kit", "Heavy Recovery Winch"
+        "APU Generator", "OPVT Snorkel Kit", "Heavy Recovery Winch",
+        "Smoke Grenade Launcher"
     };
 
     for (int i = 0; i < MAX_EQUIPPED_MODS; i++) {
@@ -98,6 +100,7 @@ void render_hangar_screen(ClientApp *app) {
     DrawText("[6] APU Generator (+1500W Power)          - 500 pts", 630, 442, 15, RAYWHITE);
     DrawText("[7] OPVT Snorkel Kit (Deep Water)         - 350 pts", 630, 466, 15, RAYWHITE);
     DrawText("[8] Heavy Recovery Winch (Swamp/Tow)      - 600 pts", 630, 490, 15, RAYWHITE);
+    DrawText("[9] Smoke Grenade Launcher (6x Wind Drift)  - 400 pts", 630, 514, 15, RAYWHITE);
 
     // Нижняя панель статуса и кнопка выезда в бой
     DrawRectangle(20, 580, SCREEN_W - 40, 190, (Color){ 40, 46, 52, 255 });

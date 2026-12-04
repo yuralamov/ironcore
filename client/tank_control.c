@@ -101,8 +101,10 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     uint32_t cmd_delay = crew_get_command_delay_ms(&app->crew);
     static uint32_t pending_shoot_time = 0;
 
-    if (IsKeyPressed(KEY_ONE)) app->selected_shell = SHELL_AP;
-    if (IsKeyPressed(KEY_TWO)) app->selected_shell = SHELL_HE;
+    if (IsKeyPressed(KEY_ONE))   app->selected_shell = SHELL_AP;
+    if (IsKeyPressed(KEY_TWO))   app->selected_shell = SHELL_HE;
+    if (IsKeyPressed(KEY_THREE)) app->selected_shell = SHELL_SMOKE;
+    if (IsKeyPressed(KEY_X))     net_send_smoke_launch(app);
     if (IsKeyPressed(KEY_E))   app->commander_exposed = !app->commander_exposed;
     if (IsKeyPressed(KEY_R)) {
         if (!app->engine_running && app->battery_charge_pct < 5.0f) {
