@@ -32,7 +32,8 @@ static bool sqlite_init_schema(void) {
         "  mod3 INTEGER DEFAULT 0, mod4 INTEGER DEFAULT 0, mod5 INTEGER DEFAULT 0,"
         "  vehicle_condition INTEGER NOT NULL DEFAULT 100,"
         "  crew_med_status INTEGER NOT NULL DEFAULT 100,"
-        "  last_update_unix INTEGER NOT NULL DEFAULT 0"
+        "  last_update_unix INTEGER NOT NULL DEFAULT 0,"
+        "  created_at_unix INTEGER NOT NULL DEFAULT 0"
         ");";
     char *err = NULL;
     if (sqlite3_exec(sqlite_conn, sql, NULL, NULL, &err) != SQLITE_OK) {
@@ -89,7 +90,7 @@ void db_disconnect(void) {
     printf("[DB] Disconnected cleanly.\n");
 }
 
-// Расчет бесплатного ремонта и лечения в ангаре за время отсутствия игрока
+// Расчет бесплатного ремонта и лечения в ангаре за время отсутствия игрока и Фора новичка
 static void apply_offline_recovery(PlayerDbRecord *rec) {
     uint64_t now = (uint64_t)time(NULL);
     if (rec->last_update_unix == 0 || now <= rec->last_update_unix) {
@@ -98,15 +99,17 @@ static void apply_offline_recovery(PlayerDbRecord *rec) {
     }
 
     uint64_t elapsed_sec = now - rec->last_update_unix;
-    // Бесплатный ремонт: +1% исправности каждые 10 секунд (полное восстановление с 0% за ~16 минут)
-    uint32_t cond_gain = (uint32_t)(elapsed_sec / 10);
+    // Фора новичка: первые 6 часов (21600 сек) полное восстановление с 0% до 100% за 5 минут (1% за 3 сек)
+    bool is_newbie_grace = (rec->created_at_unix > 0 && (now - rec->created_at_unix) < (6 * 3600));
+    uint32_t sec_per_pct = is_newbie_grace ? 3 : 10;
+
+    uint32_t cond_gain = (uint32_t)(elapsed_sec / sec_per_pct);
     if (cond_gain > 0) {
         uint32_t c = rec->vehicle_condition + cond_gain;
         rec->vehicle_condition = (c > 100) ? 100 : (uint8_t)c;
     }
 
-    // Бесплатная реабилитация экипажа: +1% каждые 8 секунд
-    uint32_t med_gain = (uint32_t)(elapsed_sec / 8);
+    uint32_t med_gain = (uint32_t)(elapsed_sec / sec_per_pct);
     if (med_gain > 0) {
         uint32_t m = rec->crew_med_status + med_gain;
         rec->crew_med_status = (m > 100) ? 100 : (uint8_t)m;

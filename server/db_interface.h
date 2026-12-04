@@ -26,6 +26,7 @@ typedef struct {
     uint8_t vehicle_condition;    // 0..100% технической исправности
     uint8_t crew_med_status;      // 0..100% здоровья экипажа в ангаре
     uint64_t last_update_unix;    // Метка времени для расчета бесплатного ремонта/лечения по времени
+    uint64_t created_at_unix;     // 
 } PlayerDbRecord;
 
 // Унифицированный API для сервера (серверу безразлично, какая СУБД под капотом)
