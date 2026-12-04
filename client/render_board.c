@@ -12,6 +12,35 @@ static float angle_to_raylib_deg(int32_t a) {
     return -(float)a * (360.0f / (float)ANGLE_FULL);
 }
 
+// Отрисовка стандартного тактического условного знака по классу техники
+static void draw_vehicle_tactical_symbol(Vector2 pos, uint8_t vclass, int32_t hull_yaw, Color col) {
+    float deg = angle_to_raylib_deg(hull_yaw);
+
+    if (vclass == VCLASS_LIGHT_TANK) {
+        // Легкий танк / бронеавтомобиль: ромб с точкой в центре
+        DrawPolyLinesEx(pos, 4, 11.0f, deg, 2.0f, col);
+        DrawCircleV(pos, 3.0f, col);
+    } else if (vclass == VCLASS_HEAVY_TANK) {
+        // Тяжелый танк: жирный прямоугольник/ромб с двойной обводкой
+        DrawPoly(pos, 4, 12.5f, deg, col);
+        DrawPolyLinesEx(pos, 4, 15.0f, deg, 2.0f, col);
+    } else if (vclass == VCLASS_SPG) {
+        // САУ / ПТ-САУ: треугольник, направленный по курсу орудия
+        DrawPoly(pos, 3, 12.0f, deg, col);
+    } else if (vclass == VCLASS_SPAAG) {
+        // ЗСУ: круг с зенитным лучом
+        DrawCircleLines((int)pos.x, (int)pos.y, 10.0f, col);
+        DrawLine((int)pos.x, (int)pos.y - 12, (int)pos.x, (int)pos.y + 12, col);
+    } else if (vclass == VCLASS_TOWED_GUN) {
+        // Буксируемое орудие (ПТО/гаубица): перечеркнутый круг
+        DrawCircleLines((int)pos.x, (int)pos.y, 8.0f, col);
+        DrawLine((int)pos.x - 8, (int)pos.y - 8, (int)pos.x + 8, (int)pos.y + 8, col);
+    } else {
+        // Средний танк (СТ) по умолчанию: классический тактический ромб
+        DrawPoly(pos, 4, 10.5f, deg, col);
+    }
+}
+
 void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     BeginDrawing();
     ClearBackground((Color){ 235, 230, 215, 255 });
@@ -131,7 +160,7 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         Color col = (tc->team_id == app->my_team) ? BLUE : RED;
         if (is_stale) col.a = 90;
 
-        DrawPoly(p_scr, 4, 10.0f, angle_to_raylib_deg(tc->hull_yaw), col);
+        draw_vehicle_tactical_symbol(p_scr, tc->vehicle_class, tc->hull_yaw, col);
         if (tc->team_id == app->my_team && !is_stale) {
             DrawText(TextFormat("ALLY %u [F:%u%%]", tc->player_id, tc->fuel_pct),
                      (int)p_scr.x + 12, (int)p_scr.y - 8, 12, col);
@@ -150,7 +179,7 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     }
 
     // Свой танк
-    DrawPoly(me_scr, 4, 11.0f, angle_to_raylib_deg(app->hull_yaw), DARKGREEN);
+    draw_vehicle_tactical_symbol(me_scr, app->vehicle_class, app->hull_yaw, DARKGREEN);
     float rad = -(float)app->turret_yaw * (2.0f * PI / (float)ANGLE_FULL);
     Vector2 barrel_end = { me_scr.x + cosf(rad) * 20.0f, me_scr.y + sinf(rad) * 20.0f };
     DrawLineEx(me_scr, barrel_end, 3.0f, BLACK);
@@ -189,10 +218,16 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
                       ? (uint8_t)((app->crew.repair_progress_ms * 100) / app->crew.repair_target_ms) : 0;
         DrawText(TextFormat("FIELD REPAIR / HEAL: %u%% (DO NOT MOVE!)", pct), 20, 88, 15, ORANGE);
     } else {
-        DrawText(TextFormat("Shell [1/2]: %s | Hatch [E]: %s | Camo [C]: %s",
+    if (app->crew.is_field_repairing) {
+        uint8_t pct = (app->crew.repair_target_ms > 0)
+                      ? (uint8_t)((app->crew.repair_progress_ms * 100) / app->crew.repair_target_ms) : 0;
+        DrawText(TextFormat("FIELD REPAIR / HEAL: %u%% (DO NOT MOVE!)", pct), 20, 88, 15, ORANGE);
+    } else {
+        DrawText(TextFormat("Shell [1/2]: %s (AP:%u HE:%u) | Hatch[E]:%s | Camo[C]:%s",
                  (app->selected_shell == SHELL_AP) ? "AP" : "HE",
-                 app->commander_exposed ? "OPEN" : "CLOSED",
-                 app->camo_net ? "ON" : "OFF"), 20, 88, 15, YELLOW);
+                 app->ammo_ap, app->ammo_he,
+                 app->commander_exposed ? "OPEN" : "CLS",
+                 app->camo_net ? "ON" : "OFF"), 20, 88, 14, YELLOW);
     }
 
     DrawText(TextFormat("Last Event: %s",
@@ -226,10 +261,12 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     DrawText(TextFormat("Time: %02u:%02u (%s) | Weather: %s | Wet: %u%%",
              hh, mm, tod_str, w_str, app->env.ground_wetness_pct), 20, 236, 14, GOLD);
 
-    DrawText(TextFormat("Power [T] Thermal: %s | [U] Radio: %s",
+    DrawText(TextFormat("Batt:%u%% | [T] Therm:%s | [U] Radio:%s",
+             (uint32_t)app->battery_charge_pct,
              app->thermal_active ? "ON" : "OFF",
              app->radio_active ? "ON" : "SILENT"), 20, 256, 14,
-             app->thermal_active ? SKYBLUE : LIGHTGRAY);
-
+             (app->battery_charge_pct < 20.0f) ? RED : SKYBLUE);
+    }
+    
     EndDrawing();
 }

@@ -104,7 +104,20 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     if (IsKeyPressed(KEY_ONE)) app->selected_shell = SHELL_AP;
     if (IsKeyPressed(KEY_TWO)) app->selected_shell = SHELL_HE;
     if (IsKeyPressed(KEY_E))   app->commander_exposed = !app->commander_exposed;
-    if (IsKeyPressed(KEY_R))   app->engine_running = !app->engine_running;
+    if (IsKeyPressed(KEY_R)) {
+        if (!app->engine_running && app->battery_charge_pct < 5.0f) {
+            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "BATTERY DEAD! Cannot start engine!");
+        } else {
+            app->engine_running = !app->engine_running;
+        }
+    }
+
+    // Если АКБ разряжена в ноль при заглушенном двигателе — приборы обесточиваются
+    if (!app->engine_running && app->battery_charge_pct <= 0.5f) {
+        app->thermal_active = false;
+        app->radio_active = false;
+    }
+
     if (IsKeyPressed(KEY_C) && app->speed_mm_s == 0) app->camo_net = !app->camo_net;
     if (IsKeyPressed(KEY_T)) app->thermal_active = !app->thermal_active; // Тумблер тепловизора
     if (IsKeyPressed(KEY_U)) app->radio_active   = !app->radio_active;   // Тумблер рации / радиомолчание
@@ -132,8 +145,13 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
 
     // 5. Движение корпуса с учетом уклона холмов, леса и повреждений двигателя
     if (app->engine_running && app->fuel_ml > 0 && !app->is_bogged_down) {
+        // Генератор заряжает АКБ при работающем двигателе
+        if (app->battery_charge_pct < 100.0f) {
+            app->battery_charge_pct += 2.0f * dt;
+            if (app->battery_charge_pct > 100.0f) app->battery_charge_pct = 100.0f;
+        }
+
         float terrain_factor = map_get_mobility_factor_pct(&app->map, app->pos, app->hull_yaw, app->speed_mm_s) / 100.0f;
-        // Размокание грунта от дождя/снега (при 100% влажности пашня/грунт замедляют еще на 15%)
         if (map_get_surface_at(&app->map, app->pos) != SURFACE_ASPHALT) {
             terrain_factor *= (1.0f - (app->env.ground_wetness_pct * 0.0015f));
         }
@@ -141,14 +159,29 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         float eng_factor = app->engine_damaged ? 0.5f : 1.0f;
         float mob_factor = driver_eff * eng_factor * terrain_factor * (0.4f + 0.6f * (app->condition_pct / 100.0f));
 
-        int32_t hull_turn = (int32_t)(600.0f * mob_factor * dt);
+        // Кинематика поворота в зависимости от типа движителя
+        bool is_turning = (IsKeyDown(KEY_A) || IsKeyDown(KEY_D));
+        float turn_ability = 1.0f;
+        if (app->drive_type == DRIVE_WHEELED || app->drive_type == DRIVE_HALFTRACK) {
+            // Колесная машина поворачивает только при движении (пропорционально скорости)
+            float spd_ratio = fabsf((float)app->speed_mm_s) / 5000.0f;
+            if (spd_ratio > 1.0f) spd_ratio = 1.0f;
+            turn_ability = spd_ratio;
+        } else if (is_turning && app->speed_mm_s != 0) {
+            // Гусеничный танк при торможении одной гусеницы теряет ~15% тяги на развороте
+            mob_factor *= 0.85f;
+        }
+
+        int32_t hull_turn = (int32_t)(600.0f * mob_factor * turn_ability * dt);
+        int32_t steer_dir = (app->speed_mm_s < 0 && app->drive_type != DRIVE_TRACKED) ? -1 : 1;
+
         if (IsKeyDown(KEY_A)) {
-            app->hull_yaw = angle_norm(app->hull_yaw + hull_turn);
-            app->turret_yaw = angle_norm(app->turret_yaw + hull_turn);
+            app->hull_yaw = angle_norm(app->hull_yaw + hull_turn * steer_dir);
+            app->turret_yaw = angle_norm(app->turret_yaw + hull_turn * steer_dir);
         }
         if (IsKeyDown(KEY_D)) {
-            app->hull_yaw = angle_norm(app->hull_yaw - hull_turn);
-            app->turret_yaw = angle_norm(app->turret_yaw - hull_turn);
+            app->hull_yaw = angle_norm(app->hull_yaw - hull_turn * steer_dir);
+            app->turret_yaw = angle_norm(app->turret_yaw - hull_turn * steer_dir);
         }
 
         int32_t max_fwd = (int32_t)((float)app->max_speed_mm_s * mob_factor);
@@ -165,21 +198,18 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
             if (abs(app->speed_mm_s) < 100) app->speed_mm_s = 0;
         }
 
-        // Расход топлива растет в гору и в лесу
-        // Нагрузка генератора (Вт -> дополнительный расход топлива мл/с)
-        float elec_load_ml_s = 0.0f;
-        if (app->thermal_active) elec_load_ml_s += 4.5f; // Тепловизор ~450 Вт
-        if (app->radio_active)   elec_load_ml_s += 3.0f; // Радио / SatCom ~300 Вт
-
+        float elec_load_ml_s = (app->thermal_active ? 4.5f : 0.0f) + (app->radio_active ? 3.0f : 0.0f);
         float load_mult = (terrain_factor < 1.0f) ? (2.0f - terrain_factor) : 1.0f;
         uint32_t burn = (uint32_t)((5.0f + elec_load_ml_s + (fabsf((float)app->speed_mm_s) / 1000.0f) * 3.0f * load_mult) * dt);
         app->fuel_ml = (app->fuel_ml > burn) ? (app->fuel_ml - burn) : 0;
-
     } else {
         app->speed_mm_s = 0;
-        float idle_elec = (app->thermal_active ? 3.5f : 0.0f) + (app->radio_active ? 2.0f : 0.0f);
-        uint32_t burn = (uint32_t)(idle_elec * dt);
-        app->fuel_ml = (app->fuel_ml > burn) ? (app->fuel_ml - burn) : 0;
+        // Двигатель заглушен: топливо не тратится, но включенные приборы разряжают АКБ!
+        float drain_pct_s = (app->thermal_active ? 1.8f : 0.0f) + (app->radio_active ? 0.8f : 0.0f);
+        if (drain_pct_s > 0.0f && app->battery_charge_pct > 0.0f) {
+            app->battery_charge_pct -= drain_pct_s * dt;
+            if (app->battery_charge_pct < 0.0f) app->battery_charge_pct = 0.0f;
+        }
     }
 
     int32_t step_mm = (int32_t)((float)app->speed_mm_s * dt);

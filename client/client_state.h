@@ -11,6 +11,7 @@
 #include "../common/crew_sim.h"
 #include "../common/physics_collision.h"
 #include "../common/environment.h"
+#include "../common/catalog.h"
 
 #define SCREEN_W 1200
 #define SCREEN_H 800
@@ -27,6 +28,7 @@ typedef struct {
     uint8_t fuel_pct;
     uint8_t condition_pct;
     uint32_t last_seen_ms;
+    uint8_t vehicle_class;
 } TrackedContact;
 
 typedef struct {
@@ -86,6 +88,12 @@ typedef struct {
     uint32_t vehicle_value;
     uint8_t warn_flags; // Бит 0: перегруз подвески, Бит 1: нехватка энергии генератора
     uint32_t bank_score;
+    uint8_t vehicle_class;    // Класс машины (1..6)
+    uint8_t drive_type;       // Тип движителя (1=Гусеницы, 2=Колеса, 3=Полугусеницы)
+    uint16_t ammo_ap;         // Остаток бронебойных снарядов
+    uint16_t ammo_he;         // Остаток осколочно-фугасных снарядов
+    uint16_t battery_ah;      // Паспортная емкость АКБ (А·ч)
+    float battery_charge_pct; // Текущий заряд АКБ (0.0 .. 100.0%)
     
     // Профиль и состояние Ангара
     char callsign[32];

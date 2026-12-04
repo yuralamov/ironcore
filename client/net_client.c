@@ -61,6 +61,12 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->warn_flags = w->warn_flags;
                         app->bank_score = w->bank_score;
                         app->condition_pct = w->condition_pct;
+                        app->vehicle_class = w->vehicle_class;
+                        app->drive_type = w->drive_type;
+                        app->ammo_ap = w->ammo_capacity / 2;
+                        app->ammo_he = w->ammo_capacity - app->ammo_ap;
+                        app->battery_ah = w->battery_ah;
+                        app->battery_charge_pct = 100.0f;
                         printf("[NET] Welcome! ID:%u | MaxSpeed:%d km/h | Vision:%um | Radio:%um | Value:%u\n",
                                app->my_id, (app->max_speed_mm_s * 36) / 10000,
                                app->vision_range_mm / 1000, app->radio_range_mm / 1000, app->vehicle_value);
@@ -79,6 +85,7 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                             tc->fuel_pct = c->fuel_pct;
                             tc->condition_pct = c->condition_pct;
                             tc->last_seen_ms = now_ms;
+                            tc->vehicle_class = c->vehicle_class;
                         }
                     } else if (type == PACKET_REPAIR_NOTIFY && event.packet->dataLength == sizeof(PacketRepairNotify)) {
                         PacketRepairNotify *rn = (PacketRepairNotify *)event.packet->data;
@@ -248,6 +255,13 @@ void net_send_assist_repair(ClientApp *app, uint8_t ally_id) {
 
 void net_send_shoot(ClientApp *app, uint32_t now_ms) {
     if (!app->connected || app->is_destroyed) return;
+    if (app->selected_shell == SHELL_AP) {
+        if (app->ammo_ap == 0) return;
+        app->ammo_ap--;
+    } else {
+        if (app->ammo_he == 0) return;
+        app->ammo_he--;
+    }
 
     PacketShoot pkt = {
         .type = PACKET_SHOOT,
