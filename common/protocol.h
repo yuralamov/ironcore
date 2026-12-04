@@ -115,7 +115,7 @@ typedef struct {
 // Способ получения информации о контакте
 typedef enum {
     CONTACT_DIRECT_VISION = 1, // Обнаружен собственными приборами / глазами
-    CONTACT_RADIO_RELAY   = 2  // Передан союзником по радиосвязи
+    CONTACT_RADIO_RELAY   = 2, // Передан союзником по радиосвязи
     CONTACT_AUDIO_PING    = 3  // Акустический пеленг (звук двигателя, движения или выстрела)
 } ContactSource;
 
