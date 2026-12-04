@@ -200,13 +200,6 @@ void combat_update_projectiles(ServerWorld *world) {
                     break;
                 }
                 
-                if (pr->spec.type == SHELL_MG && (tgt->state_flags & STATE_FLAG_COMMANDER_EXPOSED)) {
-                    hit_post = POST_COMMANDER;
-                    post_dmg = 35;
-                    hr.outcome = HIT_PENETRATION;
-                    hr.internal_damage = 5;
-                }
-
                 uint32_t dist = vec2i_dist(pr->start_pos, tgt->pos);
                 HitResult hr = ballistics_resolve_hit(&pr->spec, &tgt->armor,
                                                       pr->dir_yaw, tgt->hull_yaw, dist, &world->battle_seed);
@@ -231,6 +224,13 @@ void combat_update_projectiles(ServerWorld *world) {
                             post_dmg = (pr->spec.type == SHELL_AP) ? 85 : hr.internal_damage;
                         }
                     }
+                }
+
+                if (pr->spec.type == SHELL_MG && (tgt->state_flags & STATE_FLAG_COMMANDER_EXPOSED)) {
+                    hit_post = POST_COMMANDER;
+                    post_dmg = 35;
+                    hr.outcome = HIT_PENETRATION;
+                    hr.internal_damage = 5;
                 }
 
                 crew_apply_hit(&tgt->crew, hit_post, post_dmg, hr.concussion_power);
