@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "server_state.h"
+#include "logger.h"
 
 #define MIN_BATTLE_CONDITION_PCT 20
 
