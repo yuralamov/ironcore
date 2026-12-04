@@ -31,7 +31,11 @@ static void send_welcome_with_stats(ServerWorld *world, ServerPlayer *p) {
         .total_value = p->tank_stats.total_value,
         .warn_flags = warn,
         .bank_score = p->db_profile.score_balance,
-        .condition_pct = p->condition_pct
+        .condition_pct = p->condition_pct,
+        .vehicle_class = p->vehicle_class,
+        .drive_type = p->drive_type,
+        .ammo_capacity = (uint16_t)(p->ammo_ap + p->ammo_he),
+        .battery_ah = p->battery_ah
     };
     enet_peer_send(p->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
@@ -47,6 +51,12 @@ static void apply_vehicle_config(ServerWorld *world, ServerPlayer *p, uint16_t c
     p->radio_range_mm = p->tank_stats.radio_range_mm;
     p->max_fuel_liters = ch->fuel_capacity_l;
     p->fuel_liters = ch->fuel_capacity_l;
+    p->vehicle_class = ch->vehicle_class;
+    p->drive_type = ch->drive_type;
+    p->battery_ah = ch->battery_ah;
+    // Делим боекомплект пополам между бронебойными и осколочно-фугасными
+    p->ammo_ap = ch->ammo_capacity / 2;
+    p->ammo_he = ch->ammo_capacity - p->ammo_ap;
 }
 
 int main(void) {

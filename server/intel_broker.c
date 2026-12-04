@@ -94,6 +94,7 @@ void intel_broadcast_updates(ServerWorld *world) {
                 c->hull_yaw = other->hull_yaw;
                 c->turret_yaw = other->turret_yaw;
                 c->state_flags = other->state_flags;
+                c->vehicle_class = other->vehicle_class;
 
                 if (me->team_id == other->team_id && has_radio_link(me, other)) {
                     c->fuel_pct = (other->max_fuel_liters > 0)

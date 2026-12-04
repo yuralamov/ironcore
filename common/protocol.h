@@ -79,6 +79,10 @@ typedef struct {
     uint8_t warn_flags;       // Бит 0: перегруз подвески, Бит 1: нехватка энергии генератора
     uint32_t bank_score;      // Общий баланс очков достижений из БД!
     uint8_t condition_pct;    // Текущая исправность танка из БД (с учетом офлайн-ремонта)
+    uint8_t vehicle_class;    // VehicleClass (1=ЛТ, 2=СТ, 3=ТТ, 4=САУ, 5=ЗСУ, 6=ПТО)
+    uint8_t drive_type;       // DriveType (1=Гусеницы, 2=Колеса, 3=Полугусеницы)
+    uint16_t ammo_capacity;   // Паспортный боекомплект снарядов (шт.)
+    uint16_t battery_ah;      // Емкость АКБ (А·ч)
 } PacketWelcome;
 
 // 1.5. Запрос конфигурации машины при входе (Клиент -> Сервер, Reliable)
@@ -116,6 +120,7 @@ typedef enum {
 typedef struct {
     uint8_t player_id;
     uint8_t team_id;      // TEAM_ALPHA / TEAM_BRAVO
+    uint8_t vehicle_class;  // Класс машины для отрисовки тактического условного знака!
     uint8_t source;       // ContactSource (сам увидел или по рации)
     Vec2i pos;            // Координаты в миллиметрах
     int32_t hull_yaw;     // Угол корпуса (0 .. 4095)

@@ -32,6 +32,13 @@ void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t she
     ServerPlayer *shooter = &world->players[shooter_id];
     if (!shooter->is_connected || !shooter->has_reported || !shooter->in_battle) return;
     if (shooter->crew.posts[POST_COMMANDER].health == 0) return;
+    if (shell_type == SHELL_AP) {
+        if (shooter->ammo_ap == 0) return;
+        shooter->ammo_ap--;
+    } else {
+        if (shooter->ammo_he == 0) return;
+        shooter->ammo_he--;
+    }
 
     for (int k = 0; k < MAX_PROJECTILES; k++) {
         ActiveProjectile *pr = &world->projectiles[k];

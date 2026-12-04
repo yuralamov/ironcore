@@ -40,6 +40,11 @@ typedef struct {
     bool in_battle;
     bool is_bogged_down;
     uint32_t last_report_ms;
+    uint8_t vehicle_class;
+    uint8_t drive_type;
+    uint16_t ammo_ap;
+    uint16_t ammo_he;
+    uint16_t battery_ah;
 } ServerPlayer;
 
 typedef struct {
