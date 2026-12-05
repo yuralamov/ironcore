@@ -7,6 +7,7 @@
 #include <string.h>
 #include "server_state.h"
 #include "logger.h"
+#include "../common/physics_collision.h"
 
 static void send_pos_correction(ServerPlayer *p, const char *reason) {
     if (!p->peer) return;
