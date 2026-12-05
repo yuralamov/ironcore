@@ -1,3 +1,9 @@
+/**
+ * @file environment.h
+ * @brief Динамическая атмосфера мира: цикл времени суток (утро/день/вечер/ночь),
+ * погода (ясно/дождь/снег/туман), вектор ветра и размокание грунта.
+ */
+
 #ifndef IRONCORE_ENVIRONMENT_H
 #define IRONCORE_ENVIRONMENT_H
 
@@ -5,39 +11,43 @@
 #include <stdbool.h>
 #include "fixed_math.h"
 
+/** @brief Фазы суток */
 typedef enum {
-    TIME_MORNING = 1, // Утро (сумерки, рассвет — видимость 75%)
+    TIME_MORNING = 1, // Утро (рассветная дымка — оптика 75%)
     TIME_DAY     = 2, // День (полная видимость 100%)
-    TIME_EVENING = 3, // Вечер (закат, длинные тени — видимость 70%)
-    TIME_NIGHT   = 4  // Ночь (темнота — обычная оптика 25%, но тепловизор 95%)
+    TIME_EVENING = 3, // Вечер (сумерки — оптика 70%)
+    TIME_NIGHT   = 4  // Ночь (темнота — оптика 25%, но тепловизор 95%)
 } TimeOfDay;
 
+/** @brief Метеорологические условия */
 typedef enum {
     WEATHER_CLEAR = 1, // Ясно
-    WEATHER_RAIN  = 2, // Дождь (размокает грунт, падает оптика)
-    WEATHER_SNOW  = 3, // Снег (затрудняет ход, ухудшает обзор)
-    WEATHER_FOG   = 4  // Густой туман (резко режет оптику и частично ИК-канал)
+    WEATHER_RAIN  = 2, // Дождь (размокание грунта, ухудшение обзора)
+    WEATHER_SNOW  = 3, // Снег (повышение влажности/снежного покрова)
+    WEATHER_FOG   = 4  // Густой туман (резкое падение дальности обзора)
 } WeatherType;
 
+/** @brief Состояние атмосферы игровой сессии */
 typedef struct {
-    uint32_t world_time_sec;   // Игровое время в секундах (0..86399, 24-часовой цикл)
-    uint8_t time_of_day;       // TimeOfDay
-    uint8_t weather;           // WeatherType
-    int32_t wind_dir_yaw;      // Направление ветра (угловые единицы 0..65535)
-    uint16_t wind_speed_mm_s;  // Скорость ветра (мм/с, например 5000 = 5 м/с)
-    uint8_t ground_wetness_pct;// Влажность/размокание грунта (0..100%)
+    uint32_t world_time_sec;    // Игровое время в секундах (0..86399)
+    uint8_t time_of_day;        // TimeOfDay
+    uint8_t weather;            // WeatherType
+    int32_t wind_dir_yaw;       // Направление ветра (0..65535)
+    uint16_t wind_speed_mm_s;   // Скорость ветра (мм/с)
+    uint8_t ground_wetness_pct; // Влажность/размокание грунта (0..100%)
 } WorldEnvironment;
 
+/** @brief Инициализация стартовой атмосферы (10:00 утра, ясная погода) */
 static inline void env_init_default(WorldEnvironment *env) {
-    env->world_time_sec = 10 * 3600; // Старт в 10:00 утра
+    env->world_time_sec = 10 * 3600;
     env->time_of_day = TIME_DAY;
     env->weather = WEATHER_CLEAR;
     env->wind_dir_yaw = deg_to_angle(45);
-    env->wind_speed_mm_s = 3000; // легкий ветер 3 м/с
+    env->wind_speed_mm_s = 3000;
     env->ground_wetness_pct = 10;
 }
 
-// Обновление времени суток и динамической погоды на сервере (1 игровая минута = 2 реальные секунды -> сутки за 48 мин)
+/** @brief Серверное обновление времени суток, погоды и влажности почвы */
 static inline void env_update_server(WorldEnvironment *env, uint32_t dt_ms, uint32_t *rng_seed) {
     static uint32_t accum_ms = 0;
     accum_ms += dt_ms;
@@ -45,7 +55,7 @@ static inline void env_update_server(WorldEnvironment *env, uint32_t dt_ms, uint
     uint32_t real_sec = accum_ms / 1000;
     accum_ms %= 1000;
 
-    // Ускорение времени x30 (за 1 реальную секунду проходит 30 игровых секунд)
+    // Ускорение хода времени x30 (игровые сутки проходят за 48 реальных минут)
     env->world_time_sec = (env->world_time_sec + real_sec * 30) % 86400;
     uint32_t hour = env->world_time_sec / 3600;
 
@@ -54,14 +64,14 @@ static inline void env_update_server(WorldEnvironment *env, uint32_t dt_ms, uint
     else if (hour >= 18 && hour < 22) env->time_of_day = TIME_EVENING;
     else                             env->time_of_day = TIME_NIGHT;
 
-    // Плавное изменение влажности грунта от погоды
+    // Динамика влажности грунта
     if (env->weather == WEATHER_RAIN || env->weather == WEATHER_SNOW) {
         if (env->ground_wetness_pct < 100) env->ground_wetness_pct++;
     } else {
         if (env->ground_wetness_pct > 5) env->ground_wetness_pct--;
     }
 
-    // Раз в ~3 реальные минуты возможна смена погоды
+    // Периодическая смена погоды и ветра раз в ~3 реальные минуты
     static uint32_t weather_timer = 0;
     weather_timer += real_sec;
     if (weather_timer >= 180) {
@@ -73,11 +83,11 @@ static inline void env_update_server(WorldEnvironment *env, uint32_t dt_ms, uint
         else             env->weather = WEATHER_SNOW;
 
         env->wind_dir_yaw = angle_norm(env->wind_dir_yaw + (int32_t)(xorshift32(rng_seed) % 16000) - 8000);
-        env->wind_speed_mm_s = (uint16_t)(1000 + (xorshift32(rng_seed) % 11000)); // 1..12 м/с
+        env->wind_speed_mm_s = (uint16_t)(1000 + (xorshift32(rng_seed) % 11000));
     }
 }
 
-// Множитель дальности обнаружения в процентах (учитывает время суток, погоду и наличие тепловизора)
+/** @brief Множитель дальности обнаружения (%) с учетом времени суток, погоды и тепловизора */
 static inline uint32_t env_get_vision_multiplier_pct(const WorldEnvironment *env, bool has_thermal) {
     uint32_t time_mult = 100;
     if (env->time_of_day == TIME_MORNING)      time_mult = has_thermal ? 100 : 75;

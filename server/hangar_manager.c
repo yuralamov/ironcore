@@ -1,3 +1,8 @@
+/**
+ * @file hangar_manager.c
+ * @brief Управление Ангаром, покупкой стартовой техники, настройкой БК и тыловой базой на карте.
+ */
+
 #include <stdio.h>
 #include <string.h>
 #include "server_state.h"
@@ -5,65 +10,57 @@
 
 #define MIN_BATTLE_CONDITION_PCT 20
 
-void hangar_send_sync(ServerPlayer *p, const char *msg) {
-    if (!p || !p->is_connected || !p->peer) return;
+static void init_default_ammo_cfg(ServerPlayer *p, uint16_t total_cap) {
+    p->cfg_ammo_smoke = total_cap / 5;
+    uint16_t combat = total_cap - p->cfg_ammo_smoke;
+    p->cfg_ammo_ap = combat / 2;
+    p->cfg_ammo_he = combat - p->cfg_ammo_ap;
+}
 
-    PacketHangarSync pkt = {0};
-    pkt.type = PACKET_HANGAR_SYNC;
+void hangar_send_sync(ServerPlayer *p, const char *msg) {
+    if (!p->is_connected || !p->peer) return;
+
+    PacketHangarSync pkt = {
+        .type = PACKET_HANGAR_SYNC,
+        .bank_score = p->db_profile.score_balance,
+        .crew_xp = p->db_profile.crew_xp,
+        .active_chassis_id = p->db_profile.active_chassis_id,
+        .vehicle_condition = p->condition_pct,
+        .crew_med_status = p->db_profile.crew_med_status,
+        .in_battle = p->in_battle,
+        .ammo_ap = p->ammo_ap,
+        .ammo_he = p->ammo_he,
+        .ammo_smoke = p->ammo_smoke,
+        .ammo_mg = p->ammo_mg,
+        .smoke_grenades = p->smoke_grenades
+    };
     snprintf(pkt.callsign, sizeof(pkt.callsign), "%s", p->db_profile.callsign);
-    pkt.bank_score = p->db_profile.score_balance;
-    pkt.crew_xp = p->db_profile.crew_xp;
-    pkt.active_chassis_id = p->db_profile.active_chassis_id;
     memcpy(pkt.equipped_mods, p->db_profile.equipped_mods, sizeof(pkt.equipped_mods));
-    pkt.vehicle_condition = p->condition_pct;
-    pkt.crew_med_status = p->db_profile.crew_med_status;
-    pkt.in_battle = p->in_battle;
-    if (msg) {
-        snprintf(pkt.status_msg, sizeof(pkt.status_msg), "%s", msg);
-    }
-    pkt.ammo_ap = p->ammo_ap;
-    pkt.ammo_he = p->ammo_he;
-    pkt.ammo_smoke = p->ammo_smoke;
-    pkt.ammo_mg = p->ammo_mg;
-    pkt.smoke_grenades = p->smoke_grenades;
+    snprintf(pkt.status_msg, sizeof(pkt.status_msg), "%s", msg ? msg : "");
 
     enet_peer_send(p->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
 
 void hangar_handle_login(ServerWorld *world, ServerPlayer *p, const char *callsign) {
     if (!callsign || callsign[0] == '\0') return;
-
-    // Если до этого был загружен дефолтный профиль — загружаем реальный позывной
-    if (!db_load_or_create_player(callsign, &p->db_profile)) {
-        hangar_send_sync(p, "DB Error loading profile!");
-        return;
-    }
-
+    db_load_or_create_player(callsign, &p->db_profile);
     p->condition_pct = p->db_profile.vehicle_condition;
     p->in_battle = false;
     p->has_reported = false;
 
-    // Пересобираем танк по сохраненному в БД шасси и модулям
     const ChassisSpec *ch = catalog_find_chassis(&world->catalog, p->db_profile.active_chassis_id);
-    if (!ch) ch = catalog_find_chassis(&world->catalog, 1);
     if (ch) {
-        p->tank_stats = catalog_assemble_vehicle(&world->catalog, ch->id, p->db_profile.equipped_mods, MAX_EQUIPPED_MODS);
-        p->armor = p->tank_stats.final_armor;
-        p->base_vision_mm = p->tank_stats.vision_range_mm;
-        p->radio_range_mm = p->tank_stats.radio_range_mm;
-        p->max_fuel_liters = ch->fuel_capacity_l;
-        p->fuel_liters = ch->fuel_capacity_l;
+        init_default_ammo_cfg(p, ch->ammo_capacity);
+        apply_vehicle_config(world, p, p->db_profile.active_chassis_id,
+                             p->db_profile.equipped_mods, MAX_EQUIPPED_MODS);
+        hangar_send_sync(p, "Welcome back to Hangar!");
+    } else {
+        hangar_send_sync(p, "NEW RECRUIT: Choose and buy your first vehicle [F1-F5]!");
     }
-
-    printf("[HANGAR] Login '%s' (ID:%u) | Bank: %u pts | Chassis: %u | Cond: %u%%\n",
-           p->db_profile.callsign, p->player_id, p->db_profile.score_balance,
-           p->db_profile.active_chassis_id, p->condition_pct);
-
-    hangar_send_sync(p, "Welcome to Hangar! Ready for orders.");
 }
 
 void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, uint16_t param) {
-    if (!p || !p->is_connected) return;
+    if (!p->is_connected) return;
 
     if (action == HANGAR_ACT_BUY_CHASSIS) {
         if (p->in_battle) return;
@@ -72,38 +69,41 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
             hangar_send_sync(p, "Unknown chassis ID.");
             return;
         }
-        if (p->db_profile.score_balance < ch->base_cost) {
-            hangar_send_sync(p, "Not enough score points for this chassis!");
+        if (p->db_profile.active_chassis_id == param) {
+            hangar_send_sync(p, "This chassis is already active.");
             return;
         }
-        // Покупка нового шасси (модули снимаются на склад / обнуляются при смене корпуса)
+        if (p->db_profile.score_balance < ch->base_cost) {
+            hangar_send_sync(p, "Not enough points to purchase chassis!");
+            return;
+        }
+
         p->db_profile.score_balance -= ch->base_cost;
-        p->db_profile.active_chassis_id = ch->id;
+        p->db_profile.active_chassis_id = param;
         memset(p->db_profile.equipped_mods, 0, sizeof(p->db_profile.equipped_mods));
         p->condition_pct = 100;
         p->db_profile.vehicle_condition = 100;
+        init_default_ammo_cfg(p, ch->ammo_capacity);
 
-        p->tank_stats = catalog_assemble_vehicle(&world->catalog, ch->id, p->db_profile.equipped_mods, MAX_EQUIPPED_MODS);
-        p->armor = p->tank_stats.final_armor;
-        p->base_vision_mm = p->tank_stats.vision_range_mm;
-        p->radio_range_mm = p->tank_stats.radio_range_mm;
-        p->max_fuel_liters = ch->fuel_capacity_l;
-        p->fuel_liters = ch->fuel_capacity_l;
-
+        apply_vehicle_config(world, p, param, p->db_profile.equipped_mods, MAX_EQUIPPED_MODS);
         db_save_player_progress(&p->db_profile);
         hangar_send_sync(p, "New chassis purchased and ready!");
 
     } else if (action == HANGAR_ACT_BUY_MODULE) {
-        if (p->in_battle) return;
-        const ModuleSpec *mod = catalog_find_module(&world->catalog, param);
-        if (!mod) {
+        if (p->in_battle || p->db_profile.active_chassis_id == 0) {
+            hangar_send_sync(p, "Buy a vehicle chassis first [F1-F5]!");
+            return;
+        }
+        const ModuleSpec *m = catalog_find_module(&world->catalog, param);
+        if (!m) {
             hangar_send_sync(p, "Unknown module ID.");
             return;
         }
-        if (p->db_profile.score_balance < mod->cost) {
-            hangar_send_sync(p, "Not enough score points for module!");
+        if (p->db_profile.score_balance < m->cost) {
+            hangar_send_sync(p, "Not enough points for this module!");
             return;
         }
+
         int free_slot = -1;
         for (int i = 0; i < MAX_EQUIPPED_MODS; i++) {
             if (p->db_profile.equipped_mods[i] == 0) {
@@ -112,80 +112,116 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
             }
         }
         if (free_slot == -1) {
-            hangar_send_sync(p, "All 6 module slots are full! Unequip first.");
+            hangar_send_sync(p, "All 6 module slots are full! Unequip one first.");
             return;
         }
 
-        p->db_profile.score_balance -= mod->cost;
-        p->db_profile.equipped_mods[free_slot] = mod->id;
-
-        p->tank_stats = catalog_assemble_vehicle(&world->catalog, p->db_profile.active_chassis_id,
-                                                 p->db_profile.equipped_mods, MAX_EQUIPPED_MODS);
-        p->armor = p->tank_stats.final_armor;
-        p->base_vision_mm = p->tank_stats.vision_range_mm;
-        p->radio_range_mm = p->tank_stats.radio_range_mm;
-
+        p->db_profile.score_balance -= m->cost;
+        p->db_profile.equipped_mods[free_slot] = param;
+        apply_vehicle_config(world, p, p->db_profile.active_chassis_id,
+                             p->db_profile.equipped_mods, MAX_EQUIPPED_MODS);
         db_save_player_progress(&p->db_profile);
-        hangar_send_sync(p, "Module installed! Check weight & power.");
+        hangar_send_sync(p, "Module installed!");
 
     } else if (action == HANGAR_ACT_UNEQUIP_SLOT) {
         if (p->in_battle || param >= MAX_EQUIPPED_MODS) return;
         uint16_t mod_id = p->db_profile.equipped_mods[param];
-        if (mod_id == 0) {
-            hangar_send_sync(p, "Slot is already empty.");
-            return;
-        }
-        const ModuleSpec *mod = catalog_find_module(&world->catalog, mod_id);
-        if (mod) {
-            // Возвращаем 80% стоимости при демонтаже/сдаче на склад
-            p->db_profile.score_balance += (mod->cost * 80) / 100;
-        }
+        if (mod_id == 0) return;
+
+        const ModuleSpec *m = catalog_find_module(&world->catalog, mod_id);
+        if (m) p->db_profile.score_balance += (m->cost * 80) / 100;
         p->db_profile.equipped_mods[param] = 0;
 
-        p->tank_stats = catalog_assemble_vehicle(&world->catalog, p->db_profile.active_chassis_id,
-                                                 p->db_profile.equipped_mods, MAX_EQUIPPED_MODS);
-        p->armor = p->tank_stats.final_armor;
-        p->base_vision_mm = p->tank_stats.vision_range_mm;
-        p->radio_range_mm = p->tank_stats.radio_range_mm;
-
+        apply_vehicle_config(world, p, p->db_profile.active_chassis_id,
+                             p->db_profile.equipped_mods, MAX_EQUIPPED_MODS);
         db_save_player_progress(&p->db_profile);
         hangar_send_sync(p, "Module unequipped (80% value refunded).");
 
+    } else if (action == HANGAR_ACT_TUNE_AMMO) {
+        if (p->in_battle || p->db_profile.active_chassis_id == 0) return;
+        if (param == 1 && p->cfg_ammo_he >= 5) {
+            p->cfg_ammo_ap += 5;
+            p->cfg_ammo_he -= 5;
+        } else if (param == 2 && p->cfg_ammo_ap >= 5) {
+            p->cfg_ammo_he += 5;
+            p->cfg_ammo_ap -= 5;
+        } else if (param == 3 && p->cfg_ammo_he >= 3) {
+            p->cfg_ammo_he -= 3;
+            p->cfg_ammo_smoke += 3;
+        } else if (param == 4 && p->cfg_ammo_smoke >= 3) {
+            p->cfg_ammo_smoke -= 3;
+            p->cfg_ammo_he += 3;
+        }
+        p->ammo_ap = p->cfg_ammo_ap;
+        p->ammo_he = p->cfg_ammo_he;
+        p->ammo_smoke = p->cfg_ammo_smoke;
+        hangar_send_sync(p, "Ammo loadout updated!");
+
     } else if (action == HANGAR_ACT_ENTER_BATTLE) {
+        if (p->db_profile.active_chassis_id == 0) {
+            hangar_send_sync(p, "DENIED: Select and buy a vehicle first [F1-F5]!");
+            return;
+        }
         if (p->condition_pct < MIN_BATTLE_CONDITION_PCT) {
             hangar_send_sync(p, "DENIED: Hull condition < 20%! Wait for repair.");
             return;
         }
         p->in_battle = true;
         p->has_reported = false;
+        p->is_bogged_down = false;
         crew_init_healthy(&p->crew);
-        
-        // Заряжаем дымовой гранатомет и пополняем боекомплект в ангаре перед выездом
-        p->smoke_grenades = p->tank_stats.smoke_grenade_cap;
-        const ChassisSpec *ch = catalog_find_chassis(&world->catalog, p->db_profile.active_chassis_id);
-        if (ch) {
-            p->ammo_smoke = ch->ammo_capacity / 5;
-            uint16_t combat_shells = ch->ammo_capacity - p->ammo_smoke;
-            p->ammo_ap = combat_shells / 2;
-            p->ammo_he = combat_shells - p->ammo_ap;
-        }
+
+        p->ammo_ap = p->cfg_ammo_ap;
+        p->ammo_he = p->cfg_ammo_he;
+        p->ammo_smoke = p->cfg_ammo_smoke;
         p->ammo_mg = 600;
-        logger_log(LOG_INFO, "'%s' deployed into BATTLE! (Smoke grenades: %u)",
-                   p->db_profile.callsign, p->smoke_grenades);
+        p->smoke_grenades = p->tank_stats.smoke_grenade_cap;
+
+        logger_log(LOG_INFO, "'%s' deployed into BATTLE! (AP:%u HE:%u SMK:%u Grn:%u)",
+                   p->db_profile.callsign, p->ammo_ap, p->ammo_he, p->ammo_smoke, p->smoke_grenades);
         hangar_send_sync(p, "Deployed to combat zone!");
 
     } else if (action == HANGAR_ACT_RETURN_HANGAR) {
         if (!p->in_battle) return;
+        bool on_base = map_is_in_friendly_base(&world->world_map, p->team_id, p->pos);
+        uint32_t earned = p->session_score;
+        if (!on_base && earned > 0) {
+            // Эвакуация из поля вне тыловой базы облагается штрафом 25%
+            earned = (earned * 75) / 100;
+        }
+
         p->in_battle = false;
         p->has_reported = false;
-        p->db_profile.score_balance += p->session_score;
-        p->db_profile.crew_xp += p->session_score / 2;
-        p->session_score = 0;
+        p->db_profile.score_balance += earned;
+        p->db_profile.crew_xp += earned / 2;
         p->db_profile.vehicle_condition = p->condition_pct;
+        p->session_score = 0;
         db_save_player_progress(&p->db_profile);
 
-        printf("[HANGAR] '%s' returned to HANGAR (Bank: %u, Cond: %u%%)\n",
-               p->db_profile.callsign, p->db_profile.score_balance, p->condition_pct);
-        hangar_send_sync(p, "Returned to Hangar. Progress saved.");
+        hangar_send_sync(p, on_base ? "Returned safely to friendly base (100% reward)!"
+                                    : "Field evacuation (-25% penalty). Returned to Hangar.");
     }
+}
+
+void hangar_handle_base_resupply(ServerWorld *world, ServerPlayer *p) {
+    if (!p->is_connected || !p->in_battle || p->crew.posts[POST_COMMANDER].health == 0) return;
+    if (p->speed_mm_s > 150 || p->speed_mm_s < -150) return;
+
+    if (!map_is_in_friendly_base(&world->world_map, p->team_id, p->pos)) {
+        hangar_send_sync(p, "Drive into your team's rear BASE zone to resupply!");
+        return;
+    }
+
+    p->condition_pct = 100;
+    crew_init_healthy(&p->crew);
+    p->ammo_ap = p->cfg_ammo_ap;
+    p->ammo_he = p->cfg_ammo_he;
+    p->ammo_smoke = p->cfg_ammo_smoke;
+    p->ammo_mg = 600;
+    p->smoke_grenades = p->tank_stats.smoke_grenade_cap;
+    p->fuel_liters = p->max_fuel_liters;
+
+    logger_log(LOG_INFO, "P%u (%s) resupplied and repaired at friendly rear base!",
+               p->player_id, p->db_profile.callsign);
+    hangar_send_sync(p, "BASE RESUPPLY: Full Ammo, Fuel & Hull Repaired!");
 }

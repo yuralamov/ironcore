@@ -1,3 +1,8 @@
+/**
+ * @file server_state.h
+ * @brief Структуры оперативного состояния мира, игроков, снарядов, дымов и остовов на сервере.
+ */
+
 #ifndef IRONCORE_SERVER_STATE_H
 #define IRONCORE_SERVER_STATE_H
 
@@ -10,47 +15,60 @@
 #include "../common/ballistics.h"
 #include "../common/crew_sim.h"
 #include "../common/catalog.h"
-#include "db_interface.h"
 #include "../common/environment.h"
+#include "db_interface.h"
 
-#define MAX_PROJECTILES 64
-#define TANK_RADIUS_MM 3000
+#define MAX_PROJECTILES 128
 
+/** @brief Состояние подключенного игрока на сервере */
 typedef struct {
     bool is_connected;
     bool has_reported;
+    bool in_battle;
     ENetPeer *peer;
     uint8_t player_id;
     uint8_t team_id;
+
     Vec2i pos;
     int32_t hull_yaw;
     int32_t turret_yaw;
     int32_t speed_mm_s;
     uint8_t state_flags;
     uint16_t fuel_liters;
-    uint16_t max_fuel_liters;
     uint8_t condition_pct;
-    TankCrewState crew;
-    HullArmor armor;
+    uint32_t session_score;
+    uint32_t last_fire_tick;
+
+    // Античит и физика грунтов
+    uint32_t last_report_ms;
+    bool is_bogged_down;
+
+    // Расчетные ТТХ и паспорта
     uint32_t base_vision_mm;
     uint32_t radio_range_mm;
-    AssembledTankStats tank_stats;
-    uint32_t session_score;
-    PlayerDbRecord db_profile;
-    bool in_battle;
-    bool is_bogged_down;
-    uint32_t last_report_ms;
+    uint16_t max_fuel_liters;
     uint8_t vehicle_class;
     uint8_t drive_type;
+    uint16_t battery_ah;
+    ArmorProfile armor;
+    TankCrewState crew;
+
+    // Текущий боекомплект в бою и сохраненная раскладка в Ангаре
     uint16_t ammo_ap;
     uint16_t ammo_he;
-    uint16_t battery_ah;
-    uint16_t ammo_smoke;       // Запас дымовых снарядов в БК
-    uint8_t smoke_grenades;    // Остаток дымовых гранат в навесном модуле (пополнение только в ангаре!)
-    uint32_t last_fire_tick; // Тик последнего выстрела (громкий звук слышен 3 секунды)
-    uint16_t ammo_mg; // Запас пулеметных патронов (ленты)
+    uint16_t ammo_smoke;
+    uint16_t ammo_mg;
+    uint8_t smoke_grenades;
+
+    uint16_t cfg_ammo_ap;
+    uint16_t cfg_ammo_he;
+    uint16_t cfg_ammo_smoke;
+
+    PlayerDbRecord db_profile;
+    AssembledTankStats tank_stats;
 } ServerPlayer;
 
+/** @brief Активный снаряд или пуля в полете */
 typedef struct {
     bool active;
     uint8_t shooter_id;
@@ -62,6 +80,7 @@ typedef struct {
     uint32_t max_dist_mm;
 } ActiveProjectile;
 
+/** @brief Активная дымовая завеса на карте */
 typedef struct {
     bool active;
     Vec2i pos;
@@ -70,44 +89,47 @@ typedef struct {
     uint32_t total_ms;
 } ActiveSmokeCloud;
 
+/** @brief Дымящийся остов уничтоженной машины (физическое укрытие на 3 минуты) */
 typedef struct {
-    ServerPlayer players[MAX_PLAYERS];
-    ActiveProjectile projectiles[MAX_PROJECTILES];
-    BattleMap world_map;
-    uint32_t battle_seed;
+    bool active;
+    Vec2i pos;
+    int32_t hull_yaw;
+    uint8_t vehicle_class;
+    uint32_t remaining_ms;
+} ActiveWreck;
+
+/** @brief Полный контекст игрового мира сервера */
+typedef struct {
     uint32_t current_tick;
+    uint32_t battle_seed;
+    BattleMap world_map;
     GameCatalog catalog;
     WorldEnvironment env;
+    ServerPlayer players[MAX_PLAYERS];
+    ActiveProjectile projectiles[MAX_PROJECTILES];
     ActiveSmokeCloud smokes[MAX_SMOKE_CLOUDS];
+    ActiveWreck wrecks[MAX_WRECKS];
 } ServerWorld;
 
-// Модуль разведки и связи (intel_broker.c)
+// Прототипы подсистем сервера
 void intel_broadcast_updates(ServerWorld *world);
-
-// Модуль баллистики и боя (combat_sim.c)
 void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t shell_type, int32_t aim_yaw);
 void combat_update_projectiles(ServerWorld *world);
-
-// Объявления загрузчиков (../common/catalog.h)
-bool data_load_chassis(GameCatalog *cat, const char *filepath);
-bool data_load_modules(GameCatalog *cat, const char *filepath);
-
-// Функция помощи союзнику
 void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t ally_id);
-
-// Функция самолечения
 void combat_handle_self_repair(ServerWorld *world, uint8_t player_id);
+void combat_launch_smoke_grenade(ServerWorld *world, uint8_t player_id);
+void combat_spawn_wreck(ServerWorld *world, Vec2i pos, int32_t hull_yaw, uint8_t vehicle_class);
 
-// Функции ангара
+bool data_load_chassis(GameCatalog *cat, const char *csv_path);
+bool data_load_modules(GameCatalog *cat, const char *csv_path);
+
+void apply_vehicle_config(ServerWorld *world, ServerPlayer *p, uint16_t chassis_id, const uint16_t *mods, uint8_t mod_count);
 void hangar_send_sync(ServerPlayer *p, const char *msg);
 void hangar_handle_login(ServerWorld *world, ServerPlayer *p, const char *callsign);
 void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, uint16_t param);
+void hangar_handle_base_resupply(ServerWorld *world, ServerPlayer *p);
 
-// Функции валидатора
-bool movement_validate_report(ServerWorld *world, ServerPlayer *p, const PacketStateReport *rep, uint32_t now_ms);
+void movement_validate_report(ServerWorld *world, ServerPlayer *p, const PacketStateReport *rep, uint32_t now_ms);
 void movement_handle_winch_pull(ServerWorld *world, ServerPlayer *p);
-
-// Функция запуска дымовой гранаты
-void combat_launch_smoke_grenade(ServerWorld *world, uint8_t player_id);
 
 #endif // IRONCORE_SERVER_STATE_H

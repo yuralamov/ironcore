@@ -1,3 +1,8 @@
+/**
+ * @file ballistics.h
+ * @brief Физическая модель баллистики, бронепробития, рикошетов и заброневого поражения.
+ */
+
 #ifndef IRONCORE_BALLISTICS_H
 #define IRONCORE_BALLISTICS_H
 
@@ -5,59 +10,62 @@
 #include <stdbool.h>
 #include "fixed_math.h"
 
+/** @brief Типы боеприпасов танкового вооружения */
 typedef enum {
-    SHELL_AP = 1,    // Бронебойный (каморный/сплошной)
-    SHELL_HE = 2,    // Осколочно-фугасный
-    SHELL_SMOKE = 3, // Дымовой снаряд (ставит завесу в точке падения)
-    SHELL_MG    = 4  // Пулеметная очередь (7.62 / 12.7 мм)
+    SHELL_AP    = 1, // Бронебойный калиберный снаряд (БР)
+    SHELL_HE    = 2, // Осколочно-фугасный снаряд (ОФ)
+    SHELL_SMOKE = 3, // Дымовой снаряд (постановка завесы)
+    SHELL_MG    = 4  // Пулеметный боеприпас (7.62 / 12.7 мм)
 } ShellType;
 
+/** @brief Зоны поражения бронетехники */
 typedef enum {
-    HIT_RICOCHET = 1,        // Рикошет (угол встречи > 70 градусов)
-    HIT_NON_PENETRATION = 2, // Броня не пробита (без серьезных последствий)
-    HIT_HE_CONCUSSION = 3,   // Непробитие фугасом, но ударная волна контузила экипаж
-    HIT_PENETRATION = 4      // Броня пробита! Поражение внутренних узлов и экипажа
-} HitOutcome;
-
-// Характеристики боеприпаса (позже будут загружаться из server/data/shells.csv)
-typedef struct {
-    ShellType type;
-    uint16_t caliber_mm;
-    uint32_t muzzle_vel_mm_s;  // Начальная скорость (мм/с), например 792000 (792 м/с)
-    uint16_t base_pen_mm;      // Бронепробитие в упор (мм)
-    uint16_t pen_loss_per_km;  // Потеря пробития на 1000 м (мм)
-    uint16_t explosive_g;      // Масса взрывчатки в тротиловом эквиваленте (граммы)
-} ShellSpec;
-
-// Бронирование корпуса цели (номинал в мм)
-typedef struct {
-    uint16_t front_mm;
-    uint16_t side_mm;
-    uint16_t rear_mm;
-    uint8_t quality_pct;       // Качество стали (100% - норма, 85% - перекаленная/хрупкая)
-} HullArmor;
-
-typedef enum {
-    ZONE_HULL_FRONT = 1,
-    ZONE_HULL_SIDE  = 2,
-    ZONE_HULL_REAR  = 3,
-    ZONE_TURRET     = 4
+    ZONE_HULL_FRONT = 1, // Лоб корпуса
+    ZONE_HULL_SIDE  = 2, // Борт корпуса
+    ZONE_HULL_REAR  = 3, // Корма корпуса
+    ZONE_TURRET     = 4  // Башня / рубка
 } HitZone;
 
-// Результат расчета попадания
+/** @brief Исход попадания боеприпаса в цель */
+typedef enum {
+    HIT_RICOCHET        = 1, // Рикошет от наклонной брони
+    HIT_NON_PENETRATION = 2, // Непробитие (броня выдержала)
+    HIT_HE_CONCUSSION   = 3, // Фугасное воздействие (контузия без пробития)
+    HIT_PENETRATION     = 4  // Сквозное пробитие брони с заброневым уроном
+} HitOutcome;
+
+/** @brief Бронезащита машины по проекциям (в миллиметрах приведенной толщины) */
+typedef struct {
+    uint16_t front_mm;    // Лоб
+    uint16_t side_mm;     // Борт
+    uint16_t rear_mm;     // Корма
+    uint8_t quality_pct;  // Качество броневой стали (80..115%)
+} ArmorProfile;
+
+/** @brief Баллистические характеристики боеприпаса */
+typedef struct {
+    ShellType type;
+    uint16_t caliber_mm;       // Калибр (мм)
+    uint32_t muzzle_vel_mm_s;  // Начальная скорость у дульного среза (мм/с)
+    uint16_t base_pen_mm;      // Пробитие в упор по нормали (мм)
+    uint16_t pen_loss_per_km;  // Падение пробития на 1 км дистанции (мм)
+    uint16_t explosive_g;      // Масса взрывчатого вещества в тротиловом эквиваленте (г)
+} ShellSpec;
+
+/** @brief Детальный результат расчета попадания */
 typedef struct {
     HitOutcome outcome;
     HitZone hit_zone;
-    uint16_t effective_armor_mm;
     uint16_t actual_pen_mm;
-    uint8_t concussion_power;  // Сила контузии экипажа (0..100)
-    uint8_t internal_damage;   // Урон внутренним узлам при пробитии (0..100)
-    bool ammo_rack_detonated; // Фатальный точечный удар ББ в боеукладку
-    bool engine_hit;          // Повреждение двигателя / трансмиссии
-    bool fuel_leak;           // Пробитие топливных баков
+    uint16_t effective_armor_mm;
+    uint8_t internal_damage;
+    uint8_t concussion_power;
+    bool engine_hit;
+    bool fuel_leak;
+    bool ammo_rack_detonated;
 } HitResult;
 
-// Получить характеристики стандартного 76-мм снаряда (уровень Т-34-76 / Ф-34)
+/** @brief Получить паспортные характеристики стандартного 76-мм боеприпаса */
 static inline ShellSpec ballistics_get_default_shell(ShellType type) {
     if (type == SHELL_HE) {
         return (ShellSpec){
@@ -99,112 +107,101 @@ static inline ShellSpec ballistics_get_default_shell(ShellType type) {
     };
 }
 
-// Расчет попадания снаряда в танк цели
-// shot_dir: направление полета снаряда (0..4095)
-// target_yaw: направление корпуса цели (0..4095)
-// distance_mm: дистанция выстрела в миллиметрах
+/**
+ * @brief Расчет пробития, угла встречи, рикошетов и заброневого поражения узлов.
+ */
 static inline HitResult ballistics_resolve_hit(
     const ShellSpec *shell,
-    const HullArmor *armor,
-    int32_t shot_dir,
-    int32_t target_yaw,
-    uint32_t distance_mm,
-    uint32_t *rng_state
+    const ArmorProfile *armor,
+    int32_t shell_yaw,
+    int32_t target_hull_yaw,
+    uint32_t dist_mm,
+    uint32_t *rng_seed
 ) {
     HitResult res = {0};
 
-    // Вектор навстречу снаряду (откуда прилетел выстрел)
-    int32_t incoming_dir = angle_norm(shot_dir + ANGLE_HALF);
-    // Угол между носом танка и направлением прилета (0 = строго в лоб, 1024 = строго в борт, 2048 = в корму)
-    int32_t rel_angle = angle_diff(incoming_dir, target_yaw);
-    if (rel_angle < 0) rel_angle = -rel_angle; // [0 .. 2048]
+    // Определение проекции попадания (лоб / борт / корма / башня)
+    int32_t rel = angle_diff(angle_norm(shell_yaw + ANGLE_HALF), target_hull_yaw);
+    int32_t abs_rel = (rel < 0) ? -rel : rel;
 
-    uint16_t base_plate = armor->front_mm;
+    uint16_t base_armor = armor->front_mm;
+    int32_t impact_angle = abs_rel;
 
-    // Определяем зону попадания (35% вероятность попадания в башню поверх корпуса)
-    uint32_t roll = xorshift32(rng_state) % 100;
-    if (roll < 35) {
+    if ((xorshift32(rng_seed) % 100) < 35) {
         res.hit_zone = ZONE_TURRET;
-    } else if (rel_angle <= deg_to_angle(45)) {
+        base_armor = armor->front_mm;
+        impact_angle = (abs_rel > ANGLE_QUARTER) ? (ANGLE_HALF - abs_rel) : abs_rel;
+    } else if (abs_rel <= deg_to_angle(45)) {
         res.hit_zone = ZONE_HULL_FRONT;
-    } else if (rel_angle <= deg_to_angle(135)) {
-        res.hit_zone = ZONE_HULL_SIDE;
-    } else {
+        base_armor = armor->front_mm;
+        impact_angle = abs_rel;
+    } else if (abs_rel >= deg_to_angle(135)) {
         res.hit_zone = ZONE_HULL_REAR;
-    }
-
-    int32_t impact_angle = rel_angle; // Угол отклонения от нормали к плите
-
-    if (rel_angle <= deg_to_angle(45)) {
-        // Попадание в лоб
-        base_plate = armor->front_mm;
-        impact_angle = rel_angle;
-    } else if (rel_angle <= deg_to_angle(135)) {
-        // Попадание в борт (нормаль к борту = 90 град = 1024)
-        base_plate = armor->side_mm;
-        impact_angle = rel_angle - ANGLE_RIGHT;
-        if (impact_angle < 0) impact_angle = -impact_angle;
+        base_armor = armor->rear_mm;
+        impact_angle = ANGLE_HALF - abs_rel;
     } else {
-        // Попадание в корму (нормаль к корме = 180 град = 2048)
-        base_plate = armor->rear_mm;
-        impact_angle = ANGLE_HALF - rel_angle;
+        res.hit_zone = ZONE_HULL_SIDE;
+        base_armor = armor->side_mm;
+        impact_angle = abs_rel - ANGLE_QUARTER;
+        if (impact_angle < 0) impact_angle = -impact_angle;
     }
 
-    // Проверка рикошета для бронебойных при угле встречи > 70 градусов
-    if (shell->type == SHELL_AP && impact_angle > deg_to_angle(70)) {
-        res.outcome = HIT_RICOCHET;
-        return res;
+    // Проверка на рикошет при остром угле встречи (> 68 градусов от нормали)
+    if (shell->type == SHELL_AP && impact_angle > deg_to_angle(68)) {
+        if ((xorshift32(rng_seed) % 100) < 75) {
+            res.outcome = HIT_RICOCHET;
+            return res;
+        }
     }
 
-    // Приведенная броня: plate / cos(impact_angle) * quality
+    // Приведенная толщина брони с учетом наклона и качества стали
     int32_t cos_a = fixed_cos(impact_angle);
-    if (cos_a < 150) cos_a = 150; // Защита от деления на ноль
-
-    uint32_t eff_armor = ((uint32_t)base_plate * TRIG_SCALE) / (uint32_t)cos_a;
+    if (cos_a < 2000) cos_a = 2000;
+    uint32_t eff_armor = ((uint32_t)base_armor * TRIG_ONE) / (uint32_t)cos_a;
     eff_armor = (eff_armor * armor->quality_pct) / 100;
     res.effective_armor_mm = (uint16_t)eff_armor;
 
-    // Расчет реального пробития на дистанции с небольшим разбросом (+/- 5%)
-    uint32_t dist_km_scaled = distance_mm / 1000; // в метрах
-    uint32_t loss = (shell->pen_loss_per_km * dist_km_scaled) / 1000;
+    // Падение бронепробития на дистанции + случайный разброс +-10%
+    uint32_t loss = (dist_mm / 1000) * shell->pen_loss_per_km / 1000;
     int32_t pen = (int32_t)shell->base_pen_mm - (int32_t)loss;
     if (pen < 1) pen = 1;
-
-    // Детерминированный разброс +-5% через наш xorshift32
-    int32_t jitter = (int32_t)(xorshift32(rng_state) % 11) - 5; // -5..+5
+    int32_t jitter = (int32_t)(xorshift32(rng_seed) % 21) - 10;
     pen = (pen * (100 + jitter)) / 100;
     res.actual_pen_mm = (uint16_t)(pen > 0 ? pen : 1);
 
-    // Определение исхода
-    if (res.actual_pen_mm >= res.effective_armor_mm) {
-        res.outcome = HIT_PENETRATION;
-        res.internal_damage = (shell->type == SHELL_AP) ? 55 : 80;
-        res.concussion_power = (shell->explosive_g > 300) ? 70 : 35;
-
-        // Точечное заброневое действие бронебойного снаряда по зонам
-        if (shell->type == SHELL_AP) {
-            uint32_t crit_roll = xorshift32(rng_state) % 100;
-            bool high_overmatch = (res.actual_pen_mm >= (res.effective_armor_mm * 140) / 100);
-
-            if ((res.hit_zone == ZONE_HULL_SIDE || res.hit_zone == ZONE_TURRET) &&
-                high_overmatch && crit_roll < 30) {
-                res.ammo_rack_detonated = true; // Точный удар в боеукладку -> фатально!
-            } else if (res.hit_zone == ZONE_HULL_REAR) {
-                res.engine_hit = true;
-                if (crit_roll < 50) res.fuel_leak = true;
-            } else if (res.hit_zone == ZONE_HULL_FRONT && crit_roll < 40) {
-                res.engine_hit = true; // Повреждение трансмиссии спереди
-            }
+    // Осколочно-фугасный снаряд (ОФ) наносит контузию и повреждает узлы даже без сквозного пробития
+    if (shell->type == SHELL_HE) {
+        if (res.actual_pen_mm >= res.effective_armor_mm) {
+            res.outcome = HIT_PENETRATION;
+            res.internal_damage = 45;
+            res.concussion_power = 40;
+        } else {
+            res.outcome = HIT_HE_CONCUSSION;
+            res.internal_damage = (res.effective_armor_mm < 60) ? 15 : 5;
+            res.concussion_power = 30;
         }
-    } else if (shell->type == SHELL_HE && shell->explosive_g >= 400) {
-        res.outcome = HIT_HE_CONCUSSION;
-        // Чем тоньше броня, тем сильнее контузия внутри танка
-        uint32_t shock = (shell->explosive_g * 10) / (res.effective_armor_mm + 10);
-        res.concussion_power = (shock > 90) ? 90 : (uint8_t)shock;
-        res.internal_damage = 15; // Повреждение внешних триплексов/антенны
     } else {
-        res.outcome = HIT_NON_PENETRATION;
-        res.concussion_power = 10;
+        // Бронебойный или пулеметный боеприпас
+        if (res.actual_pen_mm < res.effective_armor_mm) {
+            res.outcome = HIT_NON_PENETRATION;
+            return res;
+        }
+        res.outcome = HIT_PENETRATION;
+        res.internal_damage = (shell->type == SHELL_MG) ? 4 : (uint8_t)(22 + (shell->explosive_g / 15));
+        res.concussion_power = (shell->type == SHELL_MG) ? 2 : 18;
+    }
+
+    // Вторичные повреждения внутренних узлов при пробитии
+    if (res.outcome == HIT_PENETRATION && shell->type != SHELL_MG) {
+        uint32_t r = xorshift32(rng_seed) % 100;
+        if (res.hit_zone == ZONE_HULL_REAR && r < 55) {
+            res.engine_hit = true;
+            res.fuel_leak = (r < 30);
+        } else if (res.hit_zone == ZONE_HULL_SIDE && r < 18) {
+            res.ammo_rack_detonated = true;
+        } else if (res.hit_zone == ZONE_HULL_SIDE && r < 40) {
+            res.fuel_leak = true;
+        }
     }
 
     return res;

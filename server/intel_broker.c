@@ -1,3 +1,9 @@
+/**
+ * @file intel_broker.c
+ * @brief Брокер тактической разведки: прямая видимость, тепловизор, радиоретрансляция,
+ * ослепление дымом и акустическая пеленгация звуков двигателя и выстрелов.
+ */
+
 #include <string.h>
 #include <math.h>
 #include "server_state.h"
@@ -34,32 +40,26 @@ static bool is_blocked_by_smoke(const ServerWorld *world, Vec2i from, Vec2i to) 
 }
 
 static uint32_t calc_audio_detect_range(const ServerWorld *world, const ServerPlayer *obs, const ServerPlayer *tgt) {
-    // Слушатель с контуженным командиром слышит хуже
     uint32_t hearing_pct = obs->crew.posts[POST_COMMANDER].efficiency;
     if (hearing_pct < 30) hearing_pct = 30;
 
     uint32_t sound_radius_mm = 0;
-
-    // 1. Работающий двигатель на холостом ходу (120 м)
     if (tgt->state_flags & STATE_FLAG_ENGINE_RUNNING) {
         sound_radius_mm = 120 * METER_MM;
     }
 
-    // 2. Движение (лязг гусениц / шум колес — до 260 м на полной скорости)
     int32_t abs_spd = (tgt->speed_mm_s < 0) ? -tgt->speed_mm_s : tgt->speed_mm_s;
     if (abs_spd > 200) {
         uint32_t move_noise = (120 * METER_MM) + (uint32_t)((abs_spd * 10) / 1000) * METER_MM;
         if (move_noise > sound_radius_mm) sound_radius_mm = move_noise;
     }
 
-    // 3. Грохот выстрела (слышен 3 секунды = 90 тиков на дистанции до 650 м!)
     if (tgt->last_fire_tick > 0 && (world->current_tick - tgt->last_fire_tick) <= (TICK_RATE * 3)) {
         sound_radius_mm = 650 * METER_MM;
     }
 
     if (sound_radius_mm == 0) return 0;
 
-    // Если между танками глухая стена/здание — звук приглушается на 35%
     if (!map_has_line_of_sight(&world->world_map, obs->pos, tgt->pos)) {
         sound_radius_mm = (sound_radius_mm * 65) / 100;
     }
@@ -136,38 +136,38 @@ void intel_broadcast_updates(ServerWorld *world) {
                 }
             }
 
-             if (source == 0) {
-                 uint32_t audio_r = calc_audio_detect_range(world, me, other);
-                 if (audio_r > 0 && vec2i_dist_sq(me->pos, other->pos) <= (uint64_t)audio_r * audio_r) {
-                     source = CONTACT_AUDIO_PING;
-                 }
-             }
-
-             if (source > 0 && pkt.contact_count < MAX_PLAYERS) {
-                 IntelContact *c = &pkt.contacts[pkt.contact_count++];
-                 c->player_id = other->player_id;
-                 c->team_id = other->team_id;
-                 c->vehicle_class = other->vehicle_class;
-                 c->source = source;
-                 if (source == CONTACT_AUDIO_PING) {
-                     int32_t jitter_x = (int32_t)((world->current_tick * 17 + other->player_id * 31) % 16000) - 8000;
-                     int32_t jitter_y = (int32_t)((world->current_tick * 23 + other->player_id * 13) % 16000) - 8000;
-                     c->pos = (Vec2i){ other->pos.x + jitter_x, other->pos.y + jitter_y };
-                 } else {
-                     c->pos = other->pos;
-                 }
-                 c->hull_yaw = other->hull_yaw;
-                 c->turret_yaw = other->turret_yaw;
-                 c->fuel_pct = (other->max_fuel_liters > 0)
-                               ? (uint8_t)((other->fuel_liters * 100) / other->max_fuel_liters) : 0;
-                 c->condition_pct = other->condition_pct;
-             }
-
-            if (pkt.contact_count > 0) {
-                size_t sz = 6 + pkt.contact_count * sizeof(IntelContact);
-                ENetPacket *enet_pkt = enet_packet_create(&pkt, sz, ENET_PACKET_FLAG_UNSEQUENCED);
-                enet_peer_send(me->peer, 1, enet_pkt);
+            if (source == 0) {
+                uint32_t audio_r = calc_audio_detect_range(world, me, other);
+                if (audio_r > 0 && vec2i_dist_sq(me->pos, other->pos) <= (uint64_t)audio_r * audio_r) {
+                    source = CONTACT_AUDIO_PING;
+                }
             }
+
+            if (source > 0 && pkt.contact_count < MAX_PLAYERS) {
+                IntelContact *c = &pkt.contacts[pkt.contact_count++];
+                c->player_id = other->player_id;
+                c->team_id = other->team_id;
+                c->vehicle_class = other->vehicle_class;
+                c->source = source;
+                if (source == CONTACT_AUDIO_PING) {
+                    int32_t jitter_x = (int32_t)((world->current_tick * 17 + other->player_id * 31) % 16000) - 8000;
+                    int32_t jitter_y = (int32_t)((world->current_tick * 23 + other->player_id * 13) % 16000) - 8000;
+                    c->pos = (Vec2i){ other->pos.x + jitter_x, other->pos.y + jitter_y };
+                } else {
+                    c->pos = other->pos;
+                }
+                c->hull_yaw = other->hull_yaw;
+                c->turret_yaw = other->turret_yaw;
+                c->fuel_pct = (other->max_fuel_liters > 0)
+                              ? (uint8_t)((other->fuel_liters * 100) / other->max_fuel_liters) : 0;
+                c->condition_pct = other->condition_pct;
+            }
+        }
+
+        if (pkt.contact_count > 0) {
+            size_t sz = 6 + pkt.contact_count * sizeof(IntelContact);
+            ENetPacket *enet_pkt = enet_packet_create(&pkt, sz, ENET_PACKET_FLAG_UNSEQUENCED);
+            enet_peer_send(me->peer, 1, enet_pkt);
         }
     }
 }
