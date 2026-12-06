@@ -1,6 +1,6 @@
 /**
  * @file client_state.h
- * @brief Полное состояние клиента IronCore: сеть, тактическая память, телеметрия, БК, остовы и конфиг.
+ * @brief Полное состояние клиента IronCore: сеть, тактическая память, телеметрия, БК, заносы и конфиг.
  */
 
 #ifndef IRONCORE_CLIENT_STATE_H
@@ -48,6 +48,7 @@ typedef struct {
 
     Vec2i pos;
     int32_t hull_yaw;
+    int32_t drift_yaw;    // Вектор фактического сцепления/скольжения корпуса
     int32_t turret_yaw;
     int32_t speed_mm_s;
     bool commander_exposed;
@@ -60,11 +61,12 @@ typedef struct {
     TrackedContact tracked[MAX_PLAYERS];
 
     uint8_t selected_shell;
-    uint8_t prev_selected_shell; // Предыдущий выбранный снаряд для автопереключения
+    uint8_t prev_selected_shell;
     uint32_t last_shot_ms;
     uint8_t condition_pct;
     TankCrewState crew;
     bool is_destroyed;
+    bool is_overturned;   // Опрокидывание на высокой скорости или крутом склоне
     bool engine_damaged;
     bool fuel_leaking;
     bool is_bogged_down;
@@ -112,9 +114,6 @@ typedef struct {
 
     WorldEnvironment env;
     ClientConfig cfg;
-    
-    int32_t drift_yaw;    // Вектор фактического скольжения (отличается от hull_yaw при заносе)
-    bool is_overturned;   // Машина опрокинулась на борт/крышу (нужен трос союзника [F])
 } ClientApp;
 
 bool net_init(ClientApp *app, const char *server_ip);

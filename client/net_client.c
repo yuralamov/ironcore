@@ -36,7 +36,6 @@ static void auto_switch_depleted_shell(ClientApp *app) {
                        ((app->selected_shell == SHELL_HE) ? app->ammo_he : app->ammo_smoke);
     if (cur_cnt > 0) return;
 
-    // Пробуем вернуться на предыдущий выбранный снаряд, если он есть в укладке
     uint8_t cand = app->prev_selected_shell;
     uint16_t cand_cnt = (cand == SHELL_AP) ? app->ammo_ap : ((cand == SHELL_HE) ? app->ammo_he : app->ammo_smoke);
     if (cand != 0 && cand != app->selected_shell && cand_cnt > 0) {
@@ -45,7 +44,6 @@ static void auto_switch_depleted_shell(ClientApp *app) {
         return;
     }
 
-    // Иначе выбираем основной доступный боевой тип (AP -> HE -> SMOKE)
     if (app->ammo_ap > 0)         app->selected_shell = SHELL_AP;
     else if (app->ammo_he > 0)    app->selected_shell = SHELL_HE;
     else if (app->ammo_smoke > 0) app->selected_shell = SHELL_SMOKE;
@@ -172,21 +170,21 @@ void net_update(ClientApp *app, uint32_t now_ms) {
 
                         if (app->in_battle) {
                             app->is_destroyed = false;
+                            app->is_overturned = false;
+                            app->drift_yaw = app->hull_yaw;
                             app->engine_damaged = false;
                             app->fuel_leaking = false;
                             app->fuel_ml = (uint32_t)app->max_fuel_l * 1000;
                             crew_init_healthy(&app->crew);
                             snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "%s", hs->status_msg);
-                            app->is_overturned = false;
-                            app->drift_yaw = app->hull_yaw;
                         }
                     } else if (type == PACKET_POSITION_CORRECTION && event.packet->dataLength == sizeof(PacketPositionCorrection)) {
                         PacketPositionCorrection *pc = (PacketPositionCorrection *)event.packet->data;
                         app->pos = pc->valid_pos;
                         app->speed_mm_s = 0;
                         app->is_bogged_down = (pc->status_flags & STATE_FLAG_BOGGED_DOWN) != 0;
-                        if (pc->reason[0] != '\0') snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "%s", pc->reason);
                         if (!app->is_bogged_down) app->is_overturned = false;
+                        if (pc->reason[0] != '\0') snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "%s", pc->reason);
                     } else if (type == PACKET_ENV_SYNC && event.packet->dataLength == sizeof(PacketEnvSync)) {
                         PacketEnvSync *ep = (PacketEnvSync *)event.packet->data;
                         app->env.world_time_sec = ep->world_time_sec;
@@ -224,6 +222,7 @@ void net_update(ClientApp *app, uint32_t now_ms) {
         if (app->commander_exposed) flags |= STATE_FLAG_COMMANDER_EXPOSED;
         if (app->engine_running)    flags |= STATE_FLAG_ENGINE_RUNNING;
         if (app->camo_net)          flags |= STATE_FLAG_CAMO_NET_ACTIVE;
+        if (app->is_overturned)     flags |= STATE_FLAG_BOGGED_DOWN;
         if (app->thermal_active)    flags |= STATE_FLAG_THERMAL_ON;
         if (app->radio_active)      flags |= STATE_FLAG_RADIO_ON;
 

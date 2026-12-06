@@ -1,6 +1,7 @@
 /**
  * @file tank_control.c
- * @brief Локальная физика танка, управление башней/вооружением, тумблеры приборов и работа АКБ.
+ * @brief Физика танка: движители (гусеницы/колеса), заносы, устойчивость на склонах,
+ * вооружение, приборы, АКБ и предупреждения командира.
  */
 
 #include <stdio.h>
@@ -43,7 +44,6 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         net_send_base_resupply(app);
     }
 
-    // Полевой ремонт и перевязка экипажа (клавиша H)
     if (app->crew.is_field_repairing) {
         app->speed_mm_s = 0;
         if (IsKeyDown(app->cfg.keys[ACT_THROTTLE_UP]) || IsKeyDown(app->cfg.keys[ACT_THROTTLE_DOWN]) ||
@@ -63,17 +63,13 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         return;
     }
 
-    // Выбор снарядов (с запоминанием предыдущего для автопереключения)
-    if (IsKeyPressed(app->cfg.keys[ACT_SHELL_AP]))    select_shell_type(app, SHELL_AP);
-    if (IsKeyPressed(app->cfg.keys[ACT_SHELL_HE]))    select_shell_type(app, SHELL_HE);
-    if (IsKeyPressed(app->cfg.keys[ACT_SHELL_SMOKE])) select_shell_type(app, SHELL_SMOKE);
+    if (IsKeyPressed(app->cfg.keys[ACT_SHELL_AP]))      select_shell_type(app, SHELL_AP);
+    if (IsKeyPressed(app->cfg.keys[ACT_SHELL_HE]))      select_shell_type(app, SHELL_HE);
+    if (IsKeyPressed(app->cfg.keys[ACT_SHELL_SMOKE]))   select_shell_type(app, SHELL_SMOKE);
     if (IsKeyPressed(app->cfg.keys[ACT_SMOKE_GRENADE])) net_send_smoke_launch(app);
 
-    // Тумблеры люка, масксети, двигателя, тепловизора и рации
-    if (IsKeyPressed(app->cfg.keys[ACT_TOGGLE_HATCH])) app->commander_exposed = !app->commander_exposed;
-    if (IsKeyPressed(app->cfg.keys[ACT_TOGGLE_CAMO])) {
-        if (app->speed_mm_s == 0) app->camo_net = !app->camo_net;
-    }
+    if (IsKeyPressed(app->cfg.keys[ACT_TOGGLE_HATCH]))   app->commander_exposed = !app->commander_exposed;
+    if (IsKeyPressed(app->cfg.keys[ACT_TOGGLE_CAMO]))    { if (app->speed_mm_s == 0) app->camo_net = !app->camo_net; }
     if (IsKeyPressed(app->cfg.keys[ACT_TOGGLE_THERMAL])) app->thermal_active = !app->thermal_active;
     if (IsKeyPressed(app->cfg.keys[ACT_TOGGLE_RADIO]))   app->radio_active   = !app->radio_active;
 
@@ -90,7 +86,6 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         app->radio_active = false;
     }
 
-    // Запуск полевого ремонта (клавиша H)
     if (IsKeyPressed(app->cfg.keys[ACT_SELF_REPAIR]) && app->speed_mm_s == 0) {
         bool need_rep = (app->condition_pct < 100 || app->engine_damaged || app->fuel_leaking);
         for (int i = 0; i < POST_COUNT; i++) {
@@ -103,7 +98,6 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         }
     }
 
-    // Помощь и буксировка ближайшего союзника в радиусе 15 м (клавиша F)
     if (IsKeyPressed(app->cfg.keys[ACT_ASSIST_ALLY])) {
         for (int i = 0; i < MAX_PLAYERS; i++) {
             TrackedContact *tc = &app->tracked[i];
@@ -115,27 +109,23 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         }
     }
 
-    // Вращение башни (зависит от боеспособности наводчика)
     float gunner_eff = app->crew.posts[POST_GUNNER].efficiency / 100.0f;
     int32_t turret_turn = (int32_t)(1200.0f * gunner_eff * dt);
     if (IsKeyDown(app->cfg.keys[ACT_TURRET_LEFT]))  app->turret_yaw = angle_norm(app->turret_yaw + turret_turn);
     if (IsKeyDown(app->cfg.keys[ACT_TURRET_RIGHT])) app->turret_yaw = angle_norm(app->turret_yaw - turret_turn);
 
-    // Стрельба из основного орудия (перезарядка зависит от заряжающего)
     float loader_eff = app->crew.posts[POST_LOADER].efficiency / 100.0f;
     uint32_t reload_ms = (uint32_t)(3000.0f / (loader_eff > 0.2f ? loader_eff : 0.2f));
     if (IsKeyPressed(app->cfg.keys[ACT_FIRE_MAIN]) && (now_ms - app->last_shot_ms >= reload_ms)) {
         net_send_shoot(app, now_ms);
     }
 
-    // Стрельба очередью из спаренного/зенитного пулемета
     static uint32_t last_mg_ms = 0;
     if (IsKeyDown(app->cfg.keys[ACT_FIRE_MG]) && (now_ms - last_mg_ms >= 120)) {
         last_mg_ms = now_ms;
         net_send_mg_burst(app);
     }
 
-    // Движение корпуса с учетом типа движителя (гусеницы vs колеса), грунта и заряда АКБ
     float driver_eff = app->crew.posts[POST_DRIVER].efficiency / 100.0f;
 
     if (app->engine_running && app->fuel_ml > 0 && !app->is_bogged_down) {
@@ -155,17 +145,12 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         bool is_turning = (IsKeyDown(app->cfg.keys[ACT_STEER_LEFT]) || IsKeyDown(app->cfg.keys[ACT_STEER_RIGHT]));
         float turn_ability = 1.0f;
         if (app->drive_type == DRIVE_WHEELED || app->drive_type == DRIVE_HALFTRACK) {
-            int32_t abs_spd = abs(app->speed_mm_s);
-            if (abs_spd < 200) {
-                turn_ability = 0.0f; // Стоя на месте колеса не крутят корпус
-            } else if (abs_spd < 4000) {
-                // На малом ходу (до 14 км/ч) максимальный выворот колес — крутой радиус поворота!
-                turn_ability = 1.35f * ((float)abs_spd / 2500.0f);
+            int32_t spd_now = abs(app->speed_mm_s);
+            if (spd_now < 200) turn_ability = 0.0f;
+            else if (spd_now < 4000) {
+                turn_ability = 1.35f * ((float)spd_now / 2500.0f);
                 if (turn_ability > 1.35f) turn_ability = 1.35f;
-            } else {
-                // На высокой скорости угол поворота плавно снижается для устойчивости
-                turn_ability = 0.85f;
-            }
+            } else turn_ability = 0.85f;
         } else if (is_turning && app->speed_mm_s != 0) {
             mob_factor *= 0.85f;
         }
@@ -214,10 +199,42 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         app->fuel_ml = (app->fuel_ml > leak) ? (app->fuel_ml - leak) : 0;
     }
 
+    // Инерция заноса и проверка опрокидывания на предельной скорости или крутом склоне
+    int32_t abs_spd = abs(app->speed_mm_s);
+    float grip = (map_get_surface_at(&app->map, app->pos) == SURFACE_ASPHALT) ? 1.0f : 0.65f;
+    grip *= (1.0f - app->env.ground_wetness_pct * 0.002f);
+    if (grip < 0.35f) grip = 0.35f;
+
+    int32_t yaw_err = angle_diff(app->hull_yaw, app->drift_yaw);
+    float align_rate = (abs_spd < 4000) ? 12.0f : (4.5f * grip * driver_eff);
+    float step_t = align_rate * dt;
+    if (step_t > 1.0f) step_t = 1.0f;
+    app->drift_yaw = angle_norm(app->drift_yaw + (int32_t)((float)yaw_err * step_t));
+
+    int32_t slip_deg = (abs(yaw_err) * 360) / ANGLE_FULL;
+    if (abs_spd > 7000 && slip_deg > 22) {
+        snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "SKIDDING! Ease throttle!");
+    }
+
+    if (abs_spd > 4500) {
+        int32_t left_yaw = angle_norm(app->hull_yaw + ANGLE_QUARTER);
+        Vec2i p_left  = { app->pos.x + ((2500 * fixed_cos(left_yaw)) >> TRIG_SHIFT), app->pos.y + ((2500 * fixed_sin(left_yaw)) >> TRIG_SHIFT) };
+        Vec2i p_right = { app->pos.x - ((2500 * fixed_cos(left_yaw)) >> TRIG_SHIFT), app->pos.y - ((2500 * fixed_sin(left_yaw)) >> TRIG_SHIFT) };
+        int32_t side_tilt_mm = abs(map_get_elevation_mm(&app->map, p_left) - map_get_elevation_mm(&app->map, p_right));
+
+        int32_t crit_slip = (app->drive_type == DRIVE_WHEELED) ? 38 : 52;
+        int32_t crit_spd  = (app->drive_type == DRIVE_WHEELED) ? 11500 : 14500;
+        if ((abs_spd > crit_spd && slip_deg > crit_slip) || side_tilt_mm > 3600) {
+            app->is_overturned = true;
+            app->speed_mm_s = 0;
+            return;
+        }
+    }
+
     if (app->speed_mm_s != 0) {
         Vec2i next_pos = {
-            .x = app->pos.x + (int32_t)(((int64_t)app->speed_mm_s * fixed_cos(app->hull_yaw) * (int32_t)(dt * 1000.0f)) / (TRIG_ONE * 1000)),
-            .y = app->pos.y + (int32_t)(((int64_t)app->speed_mm_s * fixed_sin(app->hull_yaw) * (int32_t)(dt * 1000.0f)) / (TRIG_ONE * 1000))
+            .x = app->pos.x + (int32_t)(((int64_t)app->speed_mm_s * fixed_cos(app->drift_yaw) * (int32_t)(dt * 1000.0f)) / (TRIG_ONE * 1000)),
+            .y = app->pos.y + (int32_t)(((int64_t)app->speed_mm_s * fixed_sin(app->drift_yaw) * (int32_t)(dt * 1000.0f)) / (TRIG_ONE * 1000))
         };
         if (!map_check_collision(&app->map, next_pos, TANK_RADIUS_MM)) {
             app->pos = next_pos;
@@ -225,24 +242,20 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
             app->speed_mm_s = 0;
         }
     }
-    
-    // Тактические предупреждения командира при критических остатках ресурсов
-    static uint32_t last_warn_ms = 0;
-        if (now_ms - last_warn_ms >= 5000 && app->crew.posts[POST_COMMANDER].health > 20) {
-            uint32_t max_fuel_ml = (uint32_t)app->max_fuel_l * 1000;
-            if (max_fuel_ml > 0 && app->fuel_ml < (max_fuel_ml * 15) / 100) {
-                last_warn_ms = now_ms;
-                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                      "CMD: LOW FUEL (<15%%)! Return to friendly base [Y]!");
-            } else if (app->battery_charge_pct < 15.0f) {
-                last_warn_ms = now_ms;
-                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                      "CMD: BATTERY CRITICAL (<15%%)! Start engine [R] or Base!");
-            } else if ((app->ammo_ap + app->ammo_he) <= 3 && app->vehicle_class != VCLASS_LIGHT_TANK) {
-                last_warn_ms = now_ms;
-                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                      "CMD: AMMO CRITICAL (<=3 shells)! Resupply at Base [Y]!");
-            }
-        }
 
+    static uint32_t last_warn_ms = 0;
+    if (now_ms - last_warn_ms >= 5000 && app->crew.posts[POST_COMMANDER].health > 20) {
+        uint32_t max_fuel_ml = (uint32_t)app->max_fuel_l * 1000;
+        if (max_fuel_ml > 0 && app->fuel_ml < (max_fuel_ml * 15) / 100) {
+            last_warn_ms = now_ms;
+            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "CMD: LOW FUEL (<15%%)! Return to Base [Y]!");
+        } else if (app->battery_charge_pct < 15.0f) {
+            last_warn_ms = now_ms;
+            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "CMD: BATTERY CRITICAL (<15%%)! Engine [R]!");
+        } else if ((app->ammo_ap + app->ammo_he) <= 3 && app->vehicle_class != VCLASS_LIGHT_TANK) {
+            last_warn_ms = now_ms;
+            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "CMD: AMMO CRITICAL (<=3)! Resupply at Base [Y]!");
+        }
+    }
 }
+
