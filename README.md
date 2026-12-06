@@ -155,6 +155,8 @@ make -C client
 Официальный кроссплатформенный 2D/3D-редактор карт, биомов и техники для тактического танкового экшена с открытым исходным кодом **IronCore**.
 (Проект в стадии разработки на gitflic : [https://gitflic.ru/project/zu23a/ironcore_editor](https://gitflic.ru/project/zu23a/ironcore_editor.git))
 
+---
+
 ## Участие в разработке и использование ИИ
 
 Проект открыт для идей, критики и Pull Request'ов — правила оформления кода описаны в [`CONTRIBUTING.md`](CONTRIBUTING.md).
