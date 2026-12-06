@@ -1,7 +1,7 @@
 /**
  * @file combat_sim.c
- * @brief Боевая симуляция сервера: стрельба, баллистика попаданий, тараны, дымовые завесы,
- * остовы уничтоженной техники, саморемонт и буксировка союзников.
+ * @brief Боевая симуляция сервера: стрельба, баллистика попаданий, неполная БК,
+ * тараны, дымовые завесы, остовы уничтоженной техники, саморемонт и буксировка.
  */
 
 #include <stdio.h>
@@ -27,21 +27,15 @@ void combat_spawn_wreck(ServerWorld *world, Vec2i pos, int32_t hull_yaw, uint8_t
     int slot = 0;
     uint32_t min_rem = 0xFFFFFFFF;
     for (int i = 0; i < MAX_WRECKS; i++) {
-        if (!world->wrecks[i].active) {
-            slot = i;
-            break;
-        }
+        if (!world->wrecks[i].active) { slot = i; break; }
         if (world->wrecks[i].remaining_ms < min_rem) {
             min_rem = world->wrecks[i].remaining_ms;
             slot = i;
         }
     }
     world->wrecks[slot] = (ActiveWreck){
-        .active = true,
-        .pos = pos,
-        .hull_yaw = hull_yaw,
-        .vehicle_class = vehicle_class,
-        .remaining_ms = 180000 // Остов остается на карте 3 минуты
+        .active = true, .pos = pos, .hull_yaw = hull_yaw,
+        .vehicle_class = vehicle_class, .remaining_ms = 180000
     };
 }
 
@@ -49,11 +43,8 @@ static void combat_spawn_smoke(ServerWorld *world, Vec2i pos, uint32_t radius_mm
     for (int i = 0; i < MAX_SMOKE_CLOUDS; i++) {
         ActiveSmokeCloud *sc = &world->smokes[i];
         if (!sc->active) {
-            sc->active = true;
-            sc->pos = pos;
-            sc->radius_mm = radius_mm;
-            sc->remaining_ms = duration_ms;
-            sc->total_ms = duration_ms;
+            sc->active = true; sc->pos = pos; sc->radius_mm = radius_mm;
+            sc->remaining_ms = duration_ms; sc->total_ms = duration_ms;
             return;
         }
     }
@@ -136,16 +127,13 @@ static void combat_check_tank_collisions(ServerWorld *world) {
         for (int j = i + 1; j < MAX_PLAYERS; j++) {
             ServerPlayer *b = &world->players[j];
             if (!b->is_connected || !b->has_reported || !b->in_battle || b->crew.posts[POST_COMMANDER].health == 0) continue;
-
             if (world->current_tick - last_ram_tick[i][j] < TICK_RATE) continue;
 
-            uint32_t dist = vec2i_dist(a->pos, b->pos);
-            if (dist < (TANK_RADIUS_MM * 2)) {
+            if (vec2i_dist(a->pos, b->pos) < (TANK_RADIUS_MM * 2)) {
                 RamResult ram = physics_resolve_tank_ram(
                     a->pos, a->hull_yaw, a->speed_mm_s, a->tank_stats.total_mass_kg,
                     b->pos, b->hull_yaw, b->speed_mm_s, b->tank_stats.total_mass_kg
                 );
-
                 if (ram.damage_a > 0 || ram.damage_b > 0) {
                     last_ram_tick[i][j] = world->current_tick;
                     Vec2i mid = { (a->pos.x + b->pos.x) / 2, (a->pos.y + b->pos.y) / 2 };
@@ -175,8 +163,6 @@ static void combat_check_tank_collisions(ServerWorld *world) {
                         .internal_damage = ram.damage_b, .hit_post = POST_DRIVER, .target_destroyed = dead_b
                     };
                     notify_combat_event(world, &ev_b);
-
-                    logger_log(LOG_COMBAT, "Ramming P%d <-> P%d | DmgA:%u DmgB:%u", i, j, ram.damage_a, ram.damage_b);
                 }
             }
         }
@@ -200,9 +186,8 @@ void combat_update_projectiles(ServerWorld *world) {
         };
 
         if (!map_has_line_of_sight(&world->world_map, pr->pos, next_pos)) {
-            if (pr->spec.type == SHELL_SMOKE) {
-                combat_spawn_smoke(world, next_pos, 35000, 28000);
-            } else {
+            if (pr->spec.type == SHELL_SMOKE) combat_spawn_smoke(world, next_pos, 35000, 28000);
+            else {
                 PacketCombatEvent ev = {
                     .type = PACKET_COMBAT_EVENT, .shooter_id = pr->shooter_id, .target_id = 255,
                     .shell_type = (uint8_t)pr->spec.type, .outcome = HIT_NON_PENETRATION, .impact_pos = next_pos
@@ -235,6 +220,14 @@ void combat_update_projectiles(ServerWorld *world) {
                 HitResult hr = ballistics_resolve_hit(&pr->spec, &tgt->armor,
                                                       pr->dir_yaw, tgt->hull_yaw, dist, &world->battle_seed);
 
+                // Неполная или пустая боеукладка пропорционально снижает риск детонации БК
+                if (hr.ammo_rack_detonated) {
+                    uint32_t shells_left = tgt->ammo_ap + tgt->ammo_he + tgt->ammo_smoke;
+                    if (shells_left == 0 || (xorshift32(&world->battle_seed) % 80) >= shells_left) {
+                        hr.ammo_rack_detonated = false;
+                    }
+                }
+
                 uint8_t hit_post = 255;
                 uint8_t post_dmg = 0;
                 uint8_t cflags = 0;
@@ -255,6 +248,7 @@ void combat_update_projectiles(ServerWorld *world) {
                         }
                     }
                 }
+
                 if (pr->spec.type == SHELL_MG && (tgt->state_flags & STATE_FLAG_COMMANDER_EXPOSED)) {
                     hit_post = POST_COMMANDER;
                     post_dmg = 35;
@@ -264,9 +258,7 @@ void combat_update_projectiles(ServerWorld *world) {
 
                 crew_apply_hit(&tgt->crew, hit_post, post_dmg, hr.concussion_power);
                 bool destroyed = (tgt->crew.posts[POST_COMMANDER].health == 0 || tgt->condition_pct == 0);
-                if (destroyed) {
-                    combat_spawn_wreck(world, tgt->pos, tgt->hull_yaw, tgt->vehicle_class);
-                }
+                if (destroyed) combat_spawn_wreck(world, tgt->pos, tgt->hull_yaw, tgt->vehicle_class);
 
                 logger_log(LOG_COMBAT, "P%u -> P%u | Zone:%u | Pen:%u/%u | Flags:0x%X | Dead:%d",
                            pr->shooter_id, t, hr.hit_zone, hr.actual_pen_mm, hr.effective_armor_mm, cflags, destroyed);
@@ -284,14 +276,11 @@ void combat_update_projectiles(ServerWorld *world) {
                     uint32_t reward = tgt->tank_stats.total_value;
                     world->players[pr->shooter_id].session_score += reward;
                     PacketRewardUpdate rew = {
-                        .type = PACKET_REWARD_UPDATE,
-                        .total_score = world->players[pr->shooter_id].session_score,
-                        .last_delta = reward,
-                        .reason = 1
+                        .type = PACKET_REWARD_UPDATE, .total_score = world->players[pr->shooter_id].session_score,
+                        .last_delta = reward, .reason = 1
                     };
                     enet_peer_send(world->players[pr->shooter_id].peer, 0,
                                    enet_packet_create(&rew, sizeof(rew), ENET_PACKET_FLAG_RELIABLE));
-                    logger_log(LOG_INFO, "P%u earned +%u pts for destroying P%u", pr->shooter_id, reward, t);
                 }
 
                 pr->active = false;
@@ -303,9 +292,7 @@ void combat_update_projectiles(ServerWorld *world) {
 
         pr->pos = next_pos;
         if (vec2i_dist(pr->start_pos, pr->pos) >= pr->max_dist_mm) {
-            if (pr->spec.type == SHELL_SMOKE) {
-                combat_spawn_smoke(world, pr->pos, 35000, 28000);
-            }
+            if (pr->spec.type == SHELL_SMOKE) combat_spawn_smoke(world, pr->pos, 35000, 28000);
             pr->active = false;
         }
     }
@@ -363,20 +350,21 @@ void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t 
     if (!helper->is_connected || !ally->is_connected || !helper->in_battle || !ally->in_battle) return;
     if (helper->team_id != ally->team_id || ally->crew.posts[POST_COMMANDER].health == 0) return;
 
-    bool needs_help = (ally->condition_pct < 100 || ally->is_bogged_down);
+    bool immobilized = (ally->is_bogged_down || (ally->state_flags & STATE_FLAG_BOGGED_DOWN));
+    bool needs_help = (ally->condition_pct < 100 || immobilized);
     for (int i = 0; i < POST_COUNT; i++) {
         if (ally->crew.posts[i].health < 100) needs_help = true;
     }
     if (!needs_help) return;
 
     if (vec2i_dist_sq(helper->pos, ally->pos) <= (uint64_t)15000 * 15000) {
-        if (ally->is_bogged_down) {
+        if (immobilized) {
             ally->is_bogged_down = false;
             ally->state_flags &= ~STATE_FLAG_BOGGED_DOWN;
             PacketPositionCorrection corr = {
                 .type = PACKET_POSITION_CORRECTION, .valid_pos = ally->pos, .status_flags = ally->state_flags
             };
-            snprintf(corr.reason, sizeof(corr.reason), "PULLED OUT BY ALLY P%u!", helper_id);
+            snprintf(corr.reason, sizeof(corr.reason), "RECOVERED / FLIPPED BACK BY ALLY P%u!", helper_id);
             enet_peer_send(ally->peer, 0, enet_packet_create(&corr, sizeof(corr), ENET_PACKET_FLAG_RELIABLE));
         }
 
@@ -401,7 +389,7 @@ void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t 
             .type = PACKET_REWARD_UPDATE, .total_score = helper->session_score, .last_delta = bonus, .reason = 2
         };
         enet_peer_send(helper->peer, 0, enet_packet_create(&rew, sizeof(rew), ENET_PACKET_FLAG_RELIABLE));
-        logger_log(LOG_INFO, "P%u assisted/pulled ally P%u (+%u pts)", helper_id, ally_id, bonus);
+        logger_log(LOG_INFO, "P%u assisted/recovered ally P%u (+%u pts)", helper_id, ally_id, bonus);
     }
 }
 

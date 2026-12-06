@@ -112,6 +112,9 @@ typedef struct {
 
     WorldEnvironment env;
     ClientConfig cfg;
+    
+    int32_t drift_yaw;    // Вектор фактического скольжения (отличается от hull_yaw при заносе)
+    bool is_overturned;   // Машина опрокинулась на борт/крышу (нужен трос союзника [F])
 } ClientApp;
 
 bool net_init(ClientApp *app, const char *server_ip);

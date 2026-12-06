@@ -1,6 +1,6 @@
 /**
  * @file hangar_manager.c
- * @brief Управление Ангаром, покупкой стартовой техники, настройкой БК и тыловой базой на карте.
+ * @brief Управление Ангаром, покупкой стартовой техники, неполной раскладкой БК и тыловой базой.
  */
 
 #include <stdio.h>
@@ -65,18 +65,9 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
     if (action == HANGAR_ACT_BUY_CHASSIS) {
         if (p->in_battle) return;
         const ChassisSpec *ch = catalog_find_chassis(&world->catalog, param);
-        if (!ch) {
-            hangar_send_sync(p, "Unknown chassis ID.");
-            return;
-        }
-        if (p->db_profile.active_chassis_id == param) {
-            hangar_send_sync(p, "This chassis is already active.");
-            return;
-        }
-        if (p->db_profile.score_balance < ch->base_cost) {
-            hangar_send_sync(p, "Not enough points to purchase chassis!");
-            return;
-        }
+        if (!ch) { hangar_send_sync(p, "Unknown chassis ID."); return; }
+        if (p->db_profile.active_chassis_id == param) { hangar_send_sync(p, "This chassis is already active."); return; }
+        if (p->db_profile.score_balance < ch->base_cost) { hangar_send_sync(p, "Not enough points to purchase chassis!"); return; }
 
         p->db_profile.score_balance -= ch->base_cost;
         p->db_profile.active_chassis_id = param;
@@ -90,31 +81,16 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
         hangar_send_sync(p, "New chassis purchased and ready!");
 
     } else if (action == HANGAR_ACT_BUY_MODULE) {
-        if (p->in_battle || p->db_profile.active_chassis_id == 0) {
-            hangar_send_sync(p, "Buy a vehicle chassis first [F1-F5]!");
-            return;
-        }
+        if (p->in_battle || p->db_profile.active_chassis_id == 0) { hangar_send_sync(p, "Buy a vehicle chassis first [F1-F5]!"); return; }
         const ModuleSpec *m = catalog_find_module(&world->catalog, param);
-        if (!m) {
-            hangar_send_sync(p, "Unknown module ID.");
-            return;
-        }
-        if (p->db_profile.score_balance < m->cost) {
-            hangar_send_sync(p, "Not enough points for this module!");
-            return;
-        }
+        if (!m) { hangar_send_sync(p, "Unknown module ID."); return; }
+        if (p->db_profile.score_balance < m->cost) { hangar_send_sync(p, "Not enough points for this module!"); return; }
 
         int free_slot = -1;
         for (int i = 0; i < MAX_EQUIPPED_MODS; i++) {
-            if (p->db_profile.equipped_mods[i] == 0) {
-                free_slot = i;
-                break;
-            }
+            if (p->db_profile.equipped_mods[i] == 0) { free_slot = i; break; }
         }
-        if (free_slot == -1) {
-            hangar_send_sync(p, "All 6 module slots are full! Unequip one first.");
-            return;
-        }
+        if (free_slot == -1) { hangar_send_sync(p, "All 6 module slots are full!"); return; }
 
         p->db_profile.score_balance -= m->cost;
         p->db_profile.equipped_mods[free_slot] = param;
@@ -139,35 +115,25 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
 
     } else if (action == HANGAR_ACT_TUNE_AMMO) {
         if (p->in_battle || p->db_profile.active_chassis_id == 0) return;
-        if (param == 1 && p->cfg_ammo_he >= 5) {
-            p->cfg_ammo_ap += 5;  p->cfg_ammo_he -= 5;
-        } else if (param == 2 && p->cfg_ammo_ap >= 5) {
-            p->cfg_ammo_he += 5;  p->cfg_ammo_ap -= 5;
-        } else if (param == 3 && (p->cfg_ammo_he >= 3 || p->cfg_ammo_ap >= 3)) {
-            if (p->cfg_ammo_he >= 3) p->cfg_ammo_he -= 3;
-            else p->cfg_ammo_ap -= 3;
-            p->cfg_ammo_smoke += 3;
-        } else if (param == 4 && p->cfg_ammo_ap >= 5) {
-            p->cfg_ammo_ap -= 5;  p->cfg_ammo_he += 5;
-        } else if (param == 5 && p->cfg_ammo_he >= 5) {
-            p->cfg_ammo_he -= 5;  p->cfg_ammo_ap += 5;
-        } else if (param == 6 && p->cfg_ammo_smoke >= 3) {
-            p->cfg_ammo_smoke -= 3; p->cfg_ammo_ap += 3;
-        }
+        const ChassisSpec *ch = catalog_find_chassis(&world->catalog, p->db_profile.active_chassis_id);
+        if (!ch || ch->ammo_capacity == 0) return;
+
+        uint32_t cur_total = p->cfg_ammo_ap + p->cfg_ammo_he + p->cfg_ammo_smoke;
+        if (param == 1 && cur_total + 5 <= ch->ammo_capacity) p->cfg_ammo_ap += 5;
+        else if (param == 2 && cur_total + 5 <= ch->ammo_capacity) p->cfg_ammo_he += 5;
+        else if (param == 3 && cur_total + 3 <= ch->ammo_capacity) p->cfg_ammo_smoke += 3;
+        else if (param == 4 && p->cfg_ammo_ap >= 5) p->cfg_ammo_ap -= 5;
+        else if (param == 5 && p->cfg_ammo_he >= 5) p->cfg_ammo_he -= 5;
+        else if (param == 6 && p->cfg_ammo_smoke >= 3) p->cfg_ammo_smoke -= 3;
+
         p->ammo_ap = p->cfg_ammo_ap;
         p->ammo_he = p->cfg_ammo_he;
         p->ammo_smoke = p->cfg_ammo_smoke;
-        hangar_send_sync(p, "Ammo loadout updated!");
+        hangar_send_sync(p, "Ammo rack updated (fewer shells = lower detonation risk)!");
 
     } else if (action == HANGAR_ACT_ENTER_BATTLE) {
-        if (p->db_profile.active_chassis_id == 0) {
-            hangar_send_sync(p, "DENIED: Select and buy a vehicle first [F1-F5]!");
-            return;
-        }
-        if (p->condition_pct < MIN_BATTLE_CONDITION_PCT) {
-            hangar_send_sync(p, "DENIED: Hull condition < 20%! Wait for repair.");
-            return;
-        }
+        if (p->db_profile.active_chassis_id == 0) { hangar_send_sync(p, "DENIED: Select and buy a vehicle first [F1-F5]!"); return; }
+        if (p->condition_pct < MIN_BATTLE_CONDITION_PCT) { hangar_send_sync(p, "DENIED: Hull condition < 20%! Wait for repair."); return; }
         p->in_battle = true;
         p->has_reported = false;
         p->is_bogged_down = false;
@@ -187,10 +153,7 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
         if (!p->in_battle) return;
         bool on_base = map_is_in_friendly_base(&world->world_map, p->team_id, p->pos);
         uint32_t earned = p->session_score;
-        if (!on_base && earned > 0) {
-            // Эвакуация из поля вне тыловой базы облагается штрафом 25%
-            earned = (earned * 75) / 100;
-        }
+        if (!on_base && earned > 0) earned = (earned * 75) / 100;
 
         p->in_battle = false;
         p->has_reported = false;

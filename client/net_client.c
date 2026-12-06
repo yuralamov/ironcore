@@ -177,6 +177,8 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                             app->fuel_ml = (uint32_t)app->max_fuel_l * 1000;
                             crew_init_healthy(&app->crew);
                             snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "%s", hs->status_msg);
+                            app->is_overturned = false;
+                            app->drift_yaw = app->hull_yaw;
                         }
                     } else if (type == PACKET_POSITION_CORRECTION && event.packet->dataLength == sizeof(PacketPositionCorrection)) {
                         PacketPositionCorrection *pc = (PacketPositionCorrection *)event.packet->data;
@@ -184,6 +186,7 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->speed_mm_s = 0;
                         app->is_bogged_down = (pc->status_flags & STATE_FLAG_BOGGED_DOWN) != 0;
                         if (pc->reason[0] != '\0') snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "%s", pc->reason);
+                        if (!app->is_bogged_down) app->is_overturned = false;
                     } else if (type == PACKET_ENV_SYNC && event.packet->dataLength == sizeof(PacketEnvSync)) {
                         PacketEnvSync *ep = (PacketEnvSync *)event.packet->data;
                         app->env.world_time_sec = ep->world_time_sec;

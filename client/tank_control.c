@@ -27,6 +27,14 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         return;
     }
 
+    if (app->is_overturned) {
+        app->speed_mm_s = 0;
+        snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                 "OVERTURNED! Call ally [%s] to flip back!",
+                 config_key_name(app->cfg.keys[ACT_ASSIST_ALLY]));
+        return;
+    }
+
     if (IsKeyPressed(app->cfg.keys[ACT_WINCH_PULL])) {
         net_send_winch_pull(app);
     }
