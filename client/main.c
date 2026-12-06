@@ -1,3 +1,8 @@
+/**
+ * @file main.c
+ * @brief Точка входа клиента IronCore: инициализация окна, конфига, сети ENet и главного цикла.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -5,39 +10,36 @@
 #include "client_state.h"
 
 int main(int argc, char **argv) {
-    const char *server_ip = (argc > 1) ? argv[1] : SERVER_DEFAULT_IP;
-    const char *callsign  = (argc > 2) ? argv[2] : "Gromoboy";
-    int32_t start_x_m     = (argc > 3) ? atoi(argv[3]) : 0;
-    int32_t start_y_m     = (argc > 4) ? atoi(argv[4]) : 0;
+    const char *server_ip = (argc >= 2) ? argv[1] : "127.0.0.1";
 
     ClientApp app = {0};
     config_load_from_file(&app.cfg, "client/controls.ini");
-    snprintf(app.callsign, sizeof(app.callsign), "%s", callsign);
-    app.pos = (Vec2i){ start_x_m * METER_MM, start_y_m * METER_MM };
-    app.engine_running = true;
-    app.max_speed_mm_s = 14000;
-    app.vision_range_mm = 400 * METER_MM;
-    app.radio_range_mm = 800 * METER_MM;
-    app.max_fuel_l = 460;
-    app.fuel_ml = 460000;
+
+    if (argc >= 3) snprintf(app.callsign, sizeof(app.callsign), "%s", argv[2]);
+    else           snprintf(app.callsign, sizeof(app.callsign), "Tanker_%u", (unsigned)(GetRandomValue(100, 999)));
+
     app.selected_shell = SHELL_AP;
+    app.prev_selected_shell = SHELL_HE;
     app.condition_pct = 100;
-    app.active_chassis_id = 1;
-    crew_init_healthy(&app.crew);
+    app.engine_running = true;
+    app.radio_active = true;
+    app.battery_charge_pct = 100.0f;
+
     map_init_default(&app.map);
     env_init_default(&app.env);
-    app.radio_active = true;
+    crew_init_healthy(&app.crew);
 
     if (!net_init(&app, server_ip)) {
-        return EXIT_FAILURE;
+        fprintf(stderr, "Failed to initialize network.\n");
+        return 1;
     }
 
-    InitWindow(SCREEN_W, SCREEN_H, "IronCore - Tactical Command & Hangar");
+    InitWindow(SCREEN_W, SCREEN_H, "IronCore: Tactical Armored Warfare");
     SetTargetFPS(60);
 
     while (!WindowShouldClose()) {
-        uint32_t now_ms = enet_time_get();
         float dt = GetFrameTime();
+        uint32_t now_ms = (uint32_t)(GetTime() * 1000.0);
 
         net_update(&app, now_ms);
 
@@ -49,7 +51,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    CloseWindow();
     net_shutdown(&app);
-    return EXIT_SUCCESS;
+    CloseWindow();
+    return 0;
 }

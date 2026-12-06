@@ -1,3 +1,8 @@
+//
+// @file config_loader.h
+// @brief Загрузчик пользовательских привязок клавиш (controls.ini) и словарей локализации (lang/*.ini).
+//
+
 #ifndef IRONCORE_CONFIG_LOADER_H
 #define IRONCORE_CONFIG_LOADER_H
 
@@ -24,6 +29,7 @@ typedef enum {
     ACT_SELF_REPAIR,
     ACT_ASSIST_ALLY,
     ACT_WINCH_PULL,
+    ACT_BASE_RESUPPLY,
     ACT_RETURN_HANGAR,
     ACT_COUNT
 } GameAction;

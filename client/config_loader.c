@@ -1,3 +1,8 @@
+/**
+ * @file config_loader.c
+ * @brief Парсер INI-конфигурации управления и файлов локализации интерфейса.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +59,7 @@ void config_load_defaults(ClientConfig *cfg) {
     cfg->keys[ACT_SELF_REPAIR]   = KEY_H;
     cfg->keys[ACT_ASSIST_ALLY]   = KEY_F;
     cfg->keys[ACT_WINCH_PULL]    = KEY_G;
+    cfg->keys[ACT_BASE_RESUPPLY] = KEY_Y;
     cfg->keys[ACT_RETURN_HANGAR] = KEY_B;
 
     snprintf(cfg->str_hull, sizeof(cfg->str_hull), "Hull");
@@ -109,10 +115,7 @@ static void load_language_file(ClientConfig *cfg, const char *lang_code) {
 bool config_load_from_file(ClientConfig *cfg, const char *ini_path) {
     config_load_defaults(cfg);
     FILE *f = fopen(ini_path, "r");
-    if (!f) {
-        printf("[CFG] %s not found, using built-in defaults.\n", ini_path);
-        return false;
-    }
+    if (!f) return false;
 
     char line[128];
     while (fgets(line, sizeof(line), f)) {
@@ -155,9 +158,9 @@ bool config_load_from_file(ClientConfig *cfg, const char *ini_path) {
         else if (strcmp(k, "ACTION_SELF_REPAIR") == 0) cfg->keys[ACT_SELF_REPAIR] = key_code;
         else if (strcmp(k, "ACTION_ASSIST_ALLY") == 0) cfg->keys[ACT_ASSIST_ALLY] = key_code;
         else if (strcmp(k, "ACTION_WINCH_PULL") == 0) cfg->keys[ACT_WINCH_PULL] = key_code;
+        else if (strcmp(k, "ACTION_BASE_RESUPPLY") == 0) cfg->keys[ACT_BASE_RESUPPLY] = key_code;
         else if (strcmp(k, "ACTION_RETURN_HANGAR") == 0) cfg->keys[ACT_RETURN_HANGAR] = key_code;
     }
     fclose(f);
-    printf("[CFG] Loaded bindings from %s (lang: %s)\n", ini_path, cfg->language);
     return true;
 }

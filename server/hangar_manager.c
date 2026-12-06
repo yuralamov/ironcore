@@ -140,17 +140,19 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
     } else if (action == HANGAR_ACT_TUNE_AMMO) {
         if (p->in_battle || p->db_profile.active_chassis_id == 0) return;
         if (param == 1 && p->cfg_ammo_he >= 5) {
-            p->cfg_ammo_ap += 5;
-            p->cfg_ammo_he -= 5;
+            p->cfg_ammo_ap += 5;  p->cfg_ammo_he -= 5;
         } else if (param == 2 && p->cfg_ammo_ap >= 5) {
-            p->cfg_ammo_he += 5;
-            p->cfg_ammo_ap -= 5;
-        } else if (param == 3 && p->cfg_ammo_he >= 3) {
-            p->cfg_ammo_he -= 3;
+            p->cfg_ammo_he += 5;  p->cfg_ammo_ap -= 5;
+        } else if (param == 3 && (p->cfg_ammo_he >= 3 || p->cfg_ammo_ap >= 3)) {
+            if (p->cfg_ammo_he >= 3) p->cfg_ammo_he -= 3;
+            else p->cfg_ammo_ap -= 3;
             p->cfg_ammo_smoke += 3;
-        } else if (param == 4 && p->cfg_ammo_smoke >= 3) {
-            p->cfg_ammo_smoke -= 3;
-            p->cfg_ammo_he += 3;
+        } else if (param == 4 && p->cfg_ammo_ap >= 5) {
+            p->cfg_ammo_ap -= 5;  p->cfg_ammo_he += 5;
+        } else if (param == 5 && p->cfg_ammo_he >= 5) {
+            p->cfg_ammo_he -= 5;  p->cfg_ammo_ap += 5;
+        } else if (param == 6 && p->cfg_ammo_smoke >= 3) {
+            p->cfg_ammo_smoke -= 3; p->cfg_ammo_ap += 3;
         }
         p->ammo_ap = p->cfg_ammo_ap;
         p->ammo_he = p->cfg_ammo_he;

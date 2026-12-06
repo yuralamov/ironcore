@@ -1,3 +1,9 @@
+/**
+ * @file render_board.c
+ * @brief Отрисовка 2D тактического планшета боя: топография, тыловые базы, остовы техники,
+ * разведданные (оптика, тепловизор, рация, акустика), дымовые завесы и HUD телеметрии.
+ */
+
 #include <math.h>
 #include <raylib.h>
 #include "client_state.h"
@@ -38,18 +44,27 @@ static void draw_vehicle_tactical_symbol(Vector2 pos, uint8_t vclass, int32_t hu
     }
 }
 
+static void draw_base_zone(const ObstacleBox *box, const char *label, Color col) {
+    Vector2 tl = world_to_screen((Vec2i){ box->min_x, box->max_y });
+    int w = (int)(((float)(box->max_x - box->min_x) / METER_MM) * PIXELS_PER_METER);
+    int h = (int)(((float)(box->max_y - box->min_y) / METER_MM) * PIXELS_PER_METER);
+    DrawRectangle((int)tl.x, (int)tl.y, w, h, Fade(col, 0.25f));
+    DrawRectangleLines((int)tl.x, (int)tl.y, w, h, col);
+    DrawText(label, (int)tl.x + 6, (int)tl.y + h / 2 - 6, 11, col);
+}
+
 void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     BeginDrawing();
     ClearBackground((Color){ 232, 226, 210, 255 });
 
-    // Координатная сетка (шаг 100 метров)
+    // Координатная сетка (шаг 100 м)
     int step_px = (int)(100.0f * PIXELS_PER_METER);
     for (int x = SCREEN_W / 2; x < SCREEN_W; x += step_px) DrawLine(x, 0, x, SCREEN_H, (Color){ 200, 194, 178, 255 });
     for (int x = SCREEN_W / 2; x > 0; x -= step_px)        DrawLine(x, 0, x, SCREEN_H, (Color){ 200, 194, 178, 255 });
     for (int y = SCREEN_H / 2; y < SCREEN_H; y += step_px) DrawLine(0, y, SCREEN_W, y, (Color){ 200, 194, 178, 255 });
     for (int y = SCREEN_H / 2; y > 0; y -= step_px)        DrawLine(0, y, SCREEN_W, y, (Color){ 200, 194, 178, 255 });
 
-    // Отрисовка грунтов и водных преград (шоссе, река, брод, болото)
+    // Грунты и водные преграды
     for (uint8_t i = 0; i < app->map.surface_count; i++) {
         SurfaceZone *sz = &app->map.surfaces[i];
         Vector2 tl = world_to_screen((Vec2i){ sz->area.min_x, sz->area.max_y });
@@ -61,10 +76,13 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         else if (sz->type == SURFACE_DEEP_WATER)   col = (Color){ 40, 110, 200, 170 };
         else if (sz->type == SURFACE_SHALLOW_FORD) col = (Color){ 110, 185, 220, 210 };
         else if (sz->type == SURFACE_SWAMP)        col = (Color){ 105, 115, 55, 150 };
-
         if (col.a > 0) DrawRectangle((int)tl.x, (int)tl.y, w, h, col);
     }
 
+    // Тыловые базы/ангары команд
+    draw_base_zone(&app->map.base_alpha, "BASE ALPHA", BLUE);
+    draw_base_zone(&app->map.base_bravo, "BASE BRAVO", RED);
+    
     // Лесные массивы (маскировка)
     for (uint8_t i = 0; i < app->map.cover_count; i++) {
         Vector2 c = world_to_screen(app->map.covers[i].center);
@@ -73,7 +91,7 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         DrawCircleLines((int)c.x, (int)c.y, r, (Color){ 90, 130, 75, 180 });
     }
 
-    // Непробиваемые препятствия и здания
+    // Здания и препятствия
     for (uint8_t i = 0; i < app->map.obstacle_count; i++) {
         ObstacleBox *b = &app->map.obstacles[i];
         Vector2 tl = world_to_screen((Vec2i){ b->min_x, b->max_y });
@@ -83,7 +101,7 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         DrawRectangleLines((int)tl.x, (int)tl.y, w, h, BLACK);
     }
 
-    // 1. Атмосферное освещение (Утро / День / Вечер / Ночь)
+    // Время суток и осадки
     if (app->env.time_of_day == TIME_MORNING) {
         DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 255, 190, 120, 35 });
     } else if (app->env.time_of_day == TIME_EVENING) {
@@ -92,7 +110,6 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 10, 15, 35, 145 });
     }
 
-    // 2. Визуализация погоды (Туман, Дождь, Снег)
     if (app->env.weather == WEATHER_FOG) {
         DrawRectangle(0, 0, SCREEN_W, SCREEN_H, (Color){ 200, 205, 210, 95 });
     } else if (app->env.weather == WEATHER_RAIN || app->env.weather == WEATHER_SNOW) {
@@ -128,7 +145,16 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
     Color cone_col = thermal_working ? (Color){ 50, 220, 180, 55 } : (Color){ 60, 160, 80, 45 };
     DrawCircleSector(me_scr, view_range, ray_deg - half_fov_deg, ray_deg + half_fov_deg, 24, cone_col);
 
-    // Контакты разведки (союзники, видимые враги и акустический пеленг)
+    // Остовы подбитой техники (остаются на карте на 3 минуты как укрытия и ориентиры)
+    for (uint8_t w = 0; w < app->wreck_count; w++) {
+        WreckNet *wk = &app->wrecks[w];
+        Vector2 w_scr = world_to_screen(wk->pos);
+        draw_vehicle_tactical_symbol(w_scr, wk->vehicle_class, wk->hull_yaw, (Color){ 55, 55, 55, 220 });
+        DrawCircleV((Vector2){ w_scr.x + 3, w_scr.y - 4 }, 6.0f, Fade(DARKGRAY, 0.45f));
+        DrawText("WRECK", (int)w_scr.x - 16, (int)w_scr.y + 12, 10, DARKGRAY);
+    }
+
+    // Контакты разведки и акустические пеленги
     for (int i = 0; i < MAX_PLAYERS; i++) {
         TrackedContact *tc = &app->tracked[i];
         if (!tc->active || (now_ms - tc->last_seen_ms > 2000)) continue;
@@ -160,20 +186,18 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         DrawCircleLines((int)sc_scr.x, (int)sc_scr.y, r_px, Fade(GRAY, 0.5f));
     }
 
-    // Вспышка попадания
     if (app->has_impact_fx && (now_ms - app->last_impact_ms < 700)) {
         Vector2 fx = world_to_screen(app->last_impact_pos);
         DrawCircleV(fx, 14.0f, Fade(YELLOW, 0.85f));
         DrawCircleLines((int)fx.x, (int)fx.y, 20.0f, RED);
     }
 
-    // Свой танк
     draw_vehicle_tactical_symbol(me_scr, app->vehicle_class, app->hull_yaw, DARKGREEN);
     float my_t_rad = ((float)app->turret_yaw / (float)ANGLE_FULL) * 2.0f * 3.14159265f;
     DrawLineEx(me_scr, (Vector2){ me_scr.x + cosf(my_t_rad) * 20.0f, me_scr.y - sinf(my_t_rad) * 20.0f }, 3.5f, BLACK);
 
     // Панель телеметрии (HUD)
-    DrawRectangle(10, 10, 460, 275, Fade(BLACK, 0.78f));
+    DrawRectangle(10, 10, 470, 280, Fade(BLACK, 0.78f));
     DrawText(TextFormat("ID:%u | %s:%u%% | Conc:%u%% | %s:%u (+%u)",
              app->my_id, app->cfg.str_hull, app->condition_pct, app->crew.concussion_pct,
              app->cfg.str_bank, app->bank_score, app->session_score),
@@ -204,12 +228,14 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
                  20, 88, 13, YELLOW);
     }
 
-    if (app->combat_status_msg[0] != '\0') {
+    if (map_is_in_friendly_base(&app->map, app->my_team, app->pos)) {
+        DrawText("[IN FRIENDLY BASE: PRESS Y TO RESUPPLY & REPAIR]", 20, 114, 14, GREEN);
+    } else if (app->combat_status_msg[0] != '\0') {
         DrawText(app->combat_status_msg, 20, 114, 14, GOLD);
     }
 
     DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire | V: MG | X: Smoke", 20, 142, 12, GREEN);
-    DrawText("H: Repair | F: Assist | G: Winch | E: Hatch | R: Eng | B: Hangar", 20, 162, 12, GREEN);
+    DrawText("H: Repair | F: Assist | G: Winch | Y: Base Resupply | B: Hangar", 20, 162, 12, GREEN);
     DrawText(TextFormat("Pos: (%d m, %d m) | Elev: %d m",
              app->pos.x / METER_MM, app->pos.y / METER_MM,
              map_get_elevation_mm(&app->map, app->pos) / METER_MM), 20, 186, 13, LIGHTGRAY);

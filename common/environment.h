@@ -9,6 +9,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <time.h>
 #include "fixed_math.h"
 
 /** @brief Фазы суток */
@@ -37,10 +38,15 @@ typedef struct {
     uint8_t ground_wetness_pct; // Влажность/размокание грунта (0..100%)
 } WorldEnvironment;
 
-/** @brief Инициализация стартовой атмосферы (10:00 утра, ясная погода) */
+/** @brief Инициализация стартовой атмосферы (реальное время UTC, ясная погода) */
 static inline void env_init_default(WorldEnvironment *env) {
-    env->world_time_sec = 10 * 3600;
-    env->time_of_day = TIME_DAY;
+    env->world_time_sec = (uint32_t)(time(NULL) % 86400);
+    uint32_t hour = env->world_time_sec / 3600;
+    if (hour >= 5 && hour < 9)       env->time_of_day = TIME_MORNING;
+    else if (hour >= 9 && hour < 18) env->time_of_day = TIME_DAY;
+    else if (hour >= 18 && hour < 22) env->time_of_day = TIME_EVENING;
+    else                             env->time_of_day = TIME_NIGHT;
+
     env->weather = WEATHER_CLEAR;
     env->wind_dir_yaw = deg_to_angle(45);
     env->wind_speed_mm_s = 3000;
@@ -56,7 +62,7 @@ static inline void env_update_server(WorldEnvironment *env, uint32_t dt_ms, uint
     accum_ms %= 1000;
 
     // Ускорение хода времени x30 (игровые сутки проходят за 48 реальных минут)
-    env->world_time_sec = (env->world_time_sec + real_sec * 30) % 86400;
+    env->world_time_sec = (uint32_t)(time(NULL) % 86400);
     uint32_t hour = env->world_time_sec / 3600;
 
     if (hour >= 5 && hour < 9)       env->time_of_day = TIME_MORNING;

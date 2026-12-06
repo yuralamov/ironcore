@@ -1,16 +1,17 @@
+/**
+ * @file net_client.c
+ * @brief Сетевой модуль клиента: прием пакетов мира, синхронизация Ангара/базы и автопереключение БК.
+ */
+
 #include <stdio.h>
 #include <string.h>
 #include "client_state.h"
 
 bool net_init(ClientApp *app, const char *server_ip) {
-    if (enet_initialize() != 0) {
-        fprintf(stderr, "[NET] Failed to initialize ENet.\n");
-        return false;
-    }
+    if (enet_initialize() != 0) return false;
 
     app->host = enet_host_create(NULL, 1, 2, 0, 0);
     if (!app->host) {
-        fprintf(stderr, "[NET] Failed to create ENet host.\n");
         enet_deinitialize();
         return false;
     }
@@ -21,7 +22,6 @@ bool net_init(ClientApp *app, const char *server_ip) {
 
     app->peer = enet_host_connect(app->host, &address, 2, 0);
     if (!app->peer) {
-        fprintf(stderr, "[NET] Failed to connect to peer.\n");
         enet_host_destroy(app->host);
         enet_deinitialize();
         return false;
@@ -31,14 +31,35 @@ bool net_init(ClientApp *app, const char *server_ip) {
     return true;
 }
 
+static void auto_switch_depleted_shell(ClientApp *app) {
+    uint16_t cur_cnt = (app->selected_shell == SHELL_AP) ? app->ammo_ap :
+                       ((app->selected_shell == SHELL_HE) ? app->ammo_he : app->ammo_smoke);
+    if (cur_cnt > 0) return;
+
+    // Пробуем вернуться на предыдущий выбранный снаряд, если он есть в укладке
+    uint8_t cand = app->prev_selected_shell;
+    uint16_t cand_cnt = (cand == SHELL_AP) ? app->ammo_ap : ((cand == SHELL_HE) ? app->ammo_he : app->ammo_smoke);
+    if (cand != 0 && cand != app->selected_shell && cand_cnt > 0) {
+        app->selected_shell = cand;
+        snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "AMMO DEPLETED -> AUTO-SWITCHED SHELL!");
+        return;
+    }
+
+    // Иначе выбираем основной доступный боевой тип (AP -> HE -> SMOKE)
+    if (app->ammo_ap > 0)         app->selected_shell = SHELL_AP;
+    else if (app->ammo_he > 0)    app->selected_shell = SHELL_HE;
+    else if (app->ammo_smoke > 0) app->selected_shell = SHELL_SMOKE;
+    else return;
+
+    snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "AMMO DEPLETED -> AUTO-SWITCHED SHELL!");
+}
+
 void net_update(ClientApp *app, uint32_t now_ms) {
     ENetEvent event;
     while (enet_host_service(app->host, &event, 0) > 0) {
         switch (event.type) {
             case ENET_EVENT_TYPE_CONNECT: {
                 app->connected = true;
-                printf("[NET] Connected to server! Logging in as '%s'...\n", app->callsign);
-
                 PacketLogin lg = { .type = PACKET_LOGIN };
                 snprintf(lg.callsign, sizeof(lg.callsign), "%s", app->callsign);
                 enet_peer_send(app->peer, 0, enet_packet_create(&lg, sizeof(lg), ENET_PACKET_FLAG_RELIABLE));
@@ -65,9 +86,6 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->drive_type = w->drive_type;
                         app->battery_ah = w->battery_ah;
                         app->battery_charge_pct = 100.0f;
-                        printf("[NET] Welcome! ID:%u | MaxSpeed:%d km/h | Vision:%um | Radio:%um | Value:%u\n",
-                               app->my_id, (app->max_speed_mm_s * 36) / 10000,
-                               app->vision_range_mm / 1000, app->radio_range_mm / 1000, app->vehicle_value);
                     } else if (type == PACKET_INTEL_UPDATE && event.packet->dataLength >= 6) {
                         PacketIntelUpdate *intel = (PacketIntelUpdate *)event.packet->data;
                         for (uint8_t i = 0; i < intel->contact_count; i++) {
@@ -90,9 +108,7 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->condition_pct = rn->new_condition_pct;
                         app->engine_damaged = false;
                         app->fuel_leaking = false;
-                        for (int i = 0; i < POST_COUNT; i++) {
-                            app->crew.posts[i].health = rn->post_hp[i];
-                        }
+                        for (int i = 0; i < POST_COUNT; i++) app->crew.posts[i].health = rn->post_hp[i];
                         crew_recalculate_efficiency(&app->crew);
                         snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
                                  "ASSISTED BY ALLY P%u! Hull HP: %u%%", rn->helper_id, app->condition_pct);
@@ -113,61 +129,29 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                                 app->condition_pct = 0;
                                 app->crew.posts[POST_COMMANDER].health = 0;
                                 app->is_destroyed = true;
-                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                         "AMMO RACK DETONATED BY P%u!", ev->shooter_id);
+                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "AMMO RACK DETONATED BY P%u!", ev->shooter_id);
                             } else {
                                 if (ev->combat_flags & COMBAT_FLAG_ENGINE_HIT) app->engine_damaged = true;
                                 if (ev->combat_flags & COMBAT_FLAG_FUEL_LEAK)  app->fuel_leaking = true;
-
-                                uint8_t post_dmg = (ev->outcome == HIT_PENETRATION || (ev->combat_flags & COMBAT_FLAG_RAMMING))
-                                                   ? ev->internal_damage : 0;
+                                uint8_t post_dmg = (ev->outcome == HIT_PENETRATION || (ev->combat_flags & COMBAT_FLAG_RAMMING)) ? ev->internal_damage : 0;
                                 crew_apply_hit(&app->crew, ev->hit_post, post_dmg, ev->concussion_power);
-
-                                app->condition_pct = (app->condition_pct > ev->internal_damage)
-                                                     ? (app->condition_pct - ev->internal_damage) : 0;
-
-                                const char *post_names[4] = { "CMD", "GUNNER", "LOADER", "DRIVER" };
-                                const char *p_str = (ev->hit_post < POST_COUNT) ? post_names[ev->hit_post] : "NONE";
-
+                                app->condition_pct = (app->condition_pct > ev->internal_damage) ? (app->condition_pct - ev->internal_damage) : 0;
                                 if (ev->target_destroyed || app->crew.posts[POST_COMMANDER].health == 0) {
                                     app->is_destroyed = true;
-                                    snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                             "TANK DESTROYED BY P%u!", ev->shooter_id);
-                                } else if (ev->combat_flags & COMBAT_FLAG_RAMMING) {
-                                    snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                             "RAMMED BY P%u! Dmg:%u%% Post:%s", ev->shooter_id, ev->internal_damage, p_str);
+                                    snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "TANK DESTROYED BY P%u!", ev->shooter_id);
                                 } else {
-                                    snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                             "HIT P%u: %s | Post:%s%s%s", ev->shooter_id, out_str, p_str,
-                                             app->engine_damaged ? " [ENG!]" : "",
-                                             app->fuel_leaking ? " [LEAK!]" : "");
+                                    snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "HIT BY P%u: %s", ev->shooter_id, out_str);
                                 }
                             }
                         } else if (ev->shooter_id == app->my_id) {
-                            if (ev->target_destroyed) {
-                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                         "TARGET P%u DESTROYED!", ev->target_id);
-                            } else if (ev->target_id == 255) {
-                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "HIT OBSTACLE / WALL");
-                            } else if (ev->combat_flags & COMBAT_FLAG_RAMMING) {
-                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                         "RAMMED P%u (Dmg:%u%%)", ev->target_id, ev->internal_damage);
-                            } else {
-                                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                         "HIT P%u: %s", ev->target_id, out_str);
-                            }
+                            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                                     ev->target_destroyed ? "TARGET P%u DESTROYED!" : "HIT P%u: %s", ev->target_id, out_str);
                         }
                     } else if (type == PACKET_REWARD_UPDATE && event.packet->dataLength == sizeof(PacketRewardUpdate)) {
                         PacketRewardUpdate *rew = (PacketRewardUpdate *)event.packet->data;
                         app->session_score = rew->total_score;
                         app->bank_score += rew->last_delta;
-                        if (rew->reason == 1) {
-                            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                     "ENEMY DESTROYED! +%u PTS (Total: %u)", rew->last_delta, rew->total_score);
-                        } else {
-                            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
-                                     "ALLY ASSISTED! +%u PTS (Total: %u)", rew->last_delta, rew->total_score);
-                        }
+                        snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "REWARD: +%u PTS", rew->last_delta);
                     } else if (type == PACKET_HANGAR_SYNC && event.packet->dataLength == sizeof(PacketHangarSync)) {
                         PacketHangarSync *hs = (PacketHangarSync *)event.packet->data;
                         snprintf(app->callsign, sizeof(app->callsign), "%s", hs->callsign);
@@ -190,16 +174,16 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                             app->is_destroyed = false;
                             app->engine_damaged = false;
                             app->fuel_leaking = false;
+                            app->fuel_ml = (uint32_t)app->max_fuel_l * 1000;
                             crew_init_healthy(&app->crew);
+                            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "%s", hs->status_msg);
                         }
                     } else if (type == PACKET_POSITION_CORRECTION && event.packet->dataLength == sizeof(PacketPositionCorrection)) {
                         PacketPositionCorrection *pc = (PacketPositionCorrection *)event.packet->data;
                         app->pos = pc->valid_pos;
                         app->speed_mm_s = 0;
                         app->is_bogged_down = (pc->status_flags & STATE_FLAG_BOGGED_DOWN) != 0;
-                        if (pc->reason[0] != '\0') {
-                            snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "%s", pc->reason);
-                        }
+                        if (pc->reason[0] != '\0') snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "%s", pc->reason);
                     } else if (type == PACKET_ENV_SYNC && event.packet->dataLength == sizeof(PacketEnvSync)) {
                         PacketEnvSync *ep = (PacketEnvSync *)event.packet->data;
                         app->env.world_time_sec = ep->world_time_sec;
@@ -210,9 +194,12 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->env.ground_wetness_pct = ep->ground_wetness_pct;
                     } else if (type == PACKET_SMOKE_SYNC && event.packet->dataLength == sizeof(PacketSmokeSync)) {
                         PacketSmokeSync *sp = (PacketSmokeSync *)event.packet->data;
-                        app->smoke_count = sp->cloud_count;
-                        if (app->smoke_count > MAX_SMOKE_CLOUDS) app->smoke_count = MAX_SMOKE_CLOUDS;
+                        app->smoke_count = (sp->cloud_count > MAX_SMOKE_CLOUDS) ? MAX_SMOKE_CLOUDS : sp->cloud_count;
                         memcpy(app->smokes, sp->clouds, app->smoke_count * sizeof(SmokeCloudNet));
+                    } else if (type == PACKET_WRECK_SYNC && event.packet->dataLength == sizeof(PacketWreckSync)) {
+                        PacketWreckSync *wp = (PacketWreckSync *)event.packet->data;
+                        app->wreck_count = (wp->wreck_count > MAX_WRECKS) ? MAX_WRECKS : wp->wreck_count;
+                        memcpy(app->wrecks, wp->wrecks, app->wreck_count * sizeof(WreckNet));
                     }
                 }
                 enet_packet_destroy(event.packet);
@@ -220,9 +207,7 @@ void net_update(ClientApp *app, uint32_t now_ms) {
 
             case ENET_EVENT_TYPE_DISCONNECT:
                 app->connected = false;
-                printf("[NET] Disconnected from server.\n");
                 break;
-
             default:
                 break;
         }
@@ -240,30 +225,18 @@ void net_update(ClientApp *app, uint32_t now_ms) {
         if (app->radio_active)      flags |= STATE_FLAG_RADIO_ON;
 
         PacketStateReport rep = {
-            .type = PACKET_STATE_REPORT,
-            .client_tick = app->client_tick,
-            .pos = app->pos,
-            .hull_yaw = app->hull_yaw,
-            .turret_yaw = app->turret_yaw,
-            .speed_mm_s = app->speed_mm_s,
-            .state_flags = flags,
-            .fuel_liters = (uint16_t)(app->fuel_ml / 1000)
+            .type = PACKET_STATE_REPORT, .client_tick = app->client_tick, .pos = app->pos,
+            .hull_yaw = app->hull_yaw, .turret_yaw = app->turret_yaw, .speed_mm_s = app->speed_mm_s,
+            .state_flags = flags, .fuel_liters = (uint16_t)(app->fuel_ml / 1000)
         };
         enet_peer_send(app->peer, 1, enet_packet_create(&rep, sizeof(rep), ENET_PACKET_FLAG_UNSEQUENCED));
     }
 }
 
-void net_send_assist_repair(ClientApp *app, uint8_t ally_id) {
-    if (!app->connected || app->is_destroyed) return;
-    PacketAssistRepair pkt = {
-        .type = PACKET_ASSIST_REPAIR,
-        .ally_id = ally_id
-    };
-    enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
-}
-
 void net_send_shoot(ClientApp *app, uint32_t now_ms) {
     if (!app->connected || app->is_destroyed) return;
+    auto_switch_depleted_shell(app);
+
     if (app->selected_shell == SHELL_AP) {
         if (app->ammo_ap == 0) return;
         app->ammo_ap--;
@@ -275,23 +248,16 @@ void net_send_shoot(ClientApp *app, uint32_t now_ms) {
         app->ammo_he--;
     }
 
-    PacketShoot pkt = {
-        .type = PACKET_SHOOT,
-        .shell_type = app->selected_shell,
-        .aim_yaw = app->turret_yaw
-    };
+    PacketShoot pkt = { .type = PACKET_SHOOT, .shell_type = app->selected_shell, .aim_yaw = app->turret_yaw };
     enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
     app->last_shot_ms = now_ms;
+    auto_switch_depleted_shell(app);
 }
 
-void net_shutdown(ClientApp *app) {
-    if (app->connected && app->peer) {
-        enet_peer_disconnect_now(app->peer, 0);
-    }
-    if (app->host) {
-        enet_host_destroy(app->host);
-    }
-    enet_deinitialize();
+void net_send_assist_repair(ClientApp *app, uint8_t ally_id) {
+    if (!app->connected || app->is_destroyed) return;
+    PacketAssistRepair pkt = { .type = PACKET_ASSIST_REPAIR, .ally_id = ally_id };
+    enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
 
 void net_send_self_repair(ClientApp *app) {
@@ -300,25 +266,18 @@ void net_send_self_repair(ClientApp *app) {
     enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
 
-// Функция отправки действий
 void net_send_hangar_action(ClientApp *app, uint8_t action, uint16_t param) {
     if (!app->connected) return;
-    PacketHangarAction pkt = {
-        .type = PACKET_HANGAR_ACTION,
-        .action = action,
-        .param = param
-    };
+    PacketHangarAction pkt = { .type = PACKET_HANGAR_ACTION, .action = action, .param = param };
     enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
 
-// Функция отправки запроса на вытягивание лебедкой
 void net_send_winch_pull(ClientApp *app) {
     if (!app->connected || app->is_destroyed) return;
     PacketWinchPull pkt = { .type = PACKET_WINCH_PULL };
     enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
 
-// Функция отправки отстрела дымовой гранаты
 void net_send_smoke_launch(ClientApp *app) {
     if (!app->connected || app->is_destroyed || app->smoke_grenades == 0) return;
     app->smoke_grenades--;
@@ -326,14 +285,21 @@ void net_send_smoke_launch(ClientApp *app) {
     enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
 }
 
-// Функция отправки пулеметного выстрела
 void net_send_mg_burst(ClientApp *app) {
     if (!app->connected || app->is_destroyed || app->ammo_mg == 0) return;
     app->ammo_mg--;
-    PacketShoot pkt = {
-        .type = PACKET_SHOOT,
-        .shell_type = SHELL_MG,
-        .aim_yaw = app->turret_yaw
-    };
+    PacketShoot pkt = { .type = PACKET_SHOOT, .shell_type = SHELL_MG, .aim_yaw = app->turret_yaw };
     enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_UNSEQUENCED));
+}
+
+void net_send_base_resupply(ClientApp *app) {
+    if (!app->connected || app->is_destroyed) return;
+    PacketBaseResupply pkt = { .type = PACKET_BASE_RESUPPLY };
+    enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
+}
+
+void net_shutdown(ClientApp *app) {
+    if (app->connected && app->peer) enet_peer_disconnect_now(app->peer, 0);
+    if (app->host) enet_host_destroy(app->host);
+    enet_deinitialize();
 }
