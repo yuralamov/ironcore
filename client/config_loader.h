@@ -31,9 +31,9 @@ typedef enum {
     ACT_WINCH_PULL,
     ACT_BASE_RESUPPLY,
     ACT_RETURN_HANGAR,
-    ACT_COUNT,
     ACT_GUN_UP,
-    ACT_GUN_DOWN
+    ACT_GUN_DOWN,
+    ACT_COUNT
 } GameAction;
 
 typedef struct {

@@ -50,6 +50,10 @@ typedef struct {
     int32_t hull_yaw;
     int32_t drift_yaw;    // Вектор фактического сцепления/скольжения корпуса
     int32_t turret_yaw;
+    int32_t gun_pitch;    // Угол возвышения/склонения ствола относительно корпуса (65536 = 360°)
+    int32_t hull_pitch;   // Динамический тангаж подвески (клевок при торможении, задирание при разгоне)
+    uint8_t tracer_count;
+    TracerNet tracers[MAX_TRACERS];
     int32_t speed_mm_s;
     bool commander_exposed;
     bool engine_running;

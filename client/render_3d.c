@@ -22,24 +22,28 @@ static float yaw_to_deg_3d(int32_t yaw) {
 
 /** @brief Процедурная 3D-модель бронетехники (в будущем заменяется на .glb из Blender) */
 static void draw_tank_3d(Vec2i pos, float elev_m, int32_t hull_yaw, int32_t turret_yaw,
+                         int32_t hull_pitch, int32_t gun_pitch,
                          uint8_t vclass, Color hull_col, bool is_wreck) {
     Vector3 base = world_to_3d(pos, elev_m);
-    float hull_deg = yaw_to_deg_3d(hull_yaw);
-    float tur_deg  = yaw_to_deg_3d(turret_yaw);
+    float hull_deg  = yaw_to_deg_3d(hull_yaw);
+    float tur_deg   = yaw_to_deg_3d(turret_yaw);
+    float hpitch_deg = yaw_to_deg_3d(hull_pitch);
+    float gpitch_deg = yaw_to_deg_3d(gun_pitch + hull_pitch);
 
     float w = (vclass == VCLASS_LIGHT_TANK) ? 2.1f : ((vclass == VCLASS_HEAVY_TANK) ? 3.5f : 3.0f);
     float h = (vclass == VCLASS_LIGHT_TANK) ? 1.1f : 1.3f;
     float l = (vclass == VCLASS_LIGHT_TANK) ? 4.2f : ((vclass == VCLASS_HEAVY_TANK) ? 6.4f : 5.8f);
 
-    // Корпус машины
+    // Корпус машины (с учетом раскачки подвески при разгоне/торможении)
     rlPushMatrix();
         rlTranslatef(base.x, base.y + h * 0.5f + 0.3f, base.z);
         rlRotatef(hull_deg, 0.0f, 1.0f, 0.0f);
+        rlRotatef(hpitch_deg, 0.0f, 0.0f, 1.0f);
         DrawCube((Vector3){0, 0, 0}, l, h, w, hull_col);
         DrawCubeWires((Vector3){0, 0, 0}, l, h, w, is_wreck ? DARKGRAY : BLACK);
     rlPopMatrix();
 
-    // Башня и ствол орудия (если не ПТ-САУ без башни)
+    // Башня и ствол орудия с вертикальной наводкой
     rlPushMatrix();
         rlTranslatef(base.x, base.y + h + 0.65f, base.z);
         rlRotatef(tur_deg, 0.0f, 1.0f, 0.0f);
@@ -47,8 +51,8 @@ static void draw_tank_3d(Vec2i pos, float elev_m, int32_t hull_yaw, int32_t turr
             DrawCube((Vector3){0, 0, 0}, l * 0.42f, 0.75f, w * 0.68f, hull_col);
             DrawCubeWires((Vector3){0, 0, 0}, l * 0.42f, 0.75f, w * 0.68f, BLACK);
         }
-        // Ствол орудия направлен по локальной оси +X
         if (vclass != VCLASS_LIGHT_TANK) {
+            rlRotatef(gpitch_deg, 0.0f, 0.0f, 1.0f);
             DrawCube((Vector3){l * 0.48f, 0.05f, 0.0f}, l * 0.65f, 0.16f, 0.16f, DARKGRAY);
         }
     rlPopMatrix();
@@ -69,9 +73,10 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
     Camera3D cam = { .up = { 0.0f, 1.0f, 0.0f }, .projection = CAMERA_PERSPECTIVE };
 
     if (app->cam_3d_mode == CAM_3D_GUNNER_SIGHT) {
-        // Прицел наводчика (оптический зум + вид от среза маски пушки)
+        float pitch_rad = ((float)(app->gun_pitch + app->hull_pitch) / (float)ANGLE_FULL) * 2.0f * 3.14159265f;
+        float aim_dy = sinf(pitch_rad) * 100.0f;
         cam.position = (Vector3){ me_3d.x + look_dir.x * 2.8f, me_3d.y + 2.05f, me_3d.z + look_dir.z * 2.8f };
-        cam.target   = (Vector3){ cam.position.x + look_dir.x * 100.0f, cam.position.y - 0.5f, cam.position.z + look_dir.z * 100.0f };
+        cam.target   = (Vector3){ cam.position.x + look_dir.x * 100.0f, cam.position.y + aim_dy, cam.position.z + look_dir.z * 100.0f };
         cam.fovy     = 18.0f; // Оптическое увеличение прицела (~4x)
     } else if (app->cam_3d_mode == CAM_3D_COMMANDER) {
         // Камера командира: если люк открыт (E) — выше над башней с широким биноклем
@@ -146,7 +151,7 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
     for (uint8_t w = 0; w < app->wreck_count; w++) {
         WreckNet *wk = &app->wrecks[w];
         float we = (float)map_get_elevation_mm(&app->map, wk->pos) / METER_MM;
-        draw_tank_3d(wk->pos, we, wk->hull_yaw, wk->hull_yaw, wk->vehicle_class, (Color){ 45, 45, 45, 255 }, true);
+        draw_tank_3d(wk->pos, we, wk->hull_yaw, wk->hull_yaw, 0, 0, wk->vehicle_class, (Color){ 45, 45, 45, 255 }, true);
         Vector3 wp = world_to_3d(wk->pos, we + 2.2f);
         DrawSphere(wp, 1.8f, Fade(DARKGRAY, 0.55f));
     }
@@ -157,12 +162,13 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
         if (!tc->active || (now_ms - tc->last_seen_ms > 2000) || tc->source == CONTACT_AUDIO_PING) continue;
         float te = (float)map_get_elevation_mm(&app->map, tc->pos) / METER_MM;
         Color tcol = (tc->team_id == app->my_team) ? BLUE : ((tc->source == CONTACT_DIRECT_VISION) ? MAROON : ORANGE);
-        draw_tank_3d(tc->pos, te, tc->hull_yaw, tc->turret_yaw, tc->vehicle_class, tcol, false);
+        draw_tank_3d(tc->pos, te, tc->hull_yaw, tc->turret_yaw, 0, 0, tc->vehicle_class, tcol, false);
     }
 
     // Свой танк (не рисуем в режиме прицела наводчика, чтобы ствол не перекрывал обзор)
     if (app->cam_3d_mode != CAM_3D_GUNNER_SIGHT) {
-        draw_tank_3d(app->pos, my_elev_m, app->hull_yaw, app->turret_yaw, app->vehicle_class, DARKGREEN, app->is_destroyed);
+            draw_tank_3d(app->pos, my_elev_m, app->hull_yaw, app->turret_yaw, app->hull_pitch,
+            app->gun_pitch, app->vehicle_class, DARKGREEN, app->is_destroyed);
     }
 
     // Объемные облака дыма
@@ -172,6 +178,16 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
         float r_m = (float)sc->radius_mm / METER_MM;
         unsigned char alpha = (unsigned char)((sc->density_pct * 200) / 100);
         DrawSphere(sp, r_m, (Color){ 220, 225, 230, alpha });
+    }
+
+    // Летящие 3D-трассеры снарядов и пулеметных очередей
+    for (uint8_t tr = 0; tr < app->tracer_count; tr++) {
+        TracerNet *tn = &app->tracers[tr];
+        Vector3 tp = world_to_3d(tn->pos, (float)tn->z_mm / (float)METER_MM);
+        Color tcol = (tn->shell_type == SHELL_MG) ? YELLOW :
+                     ((tn->shell_type == SHELL_SMOKE) ? LIGHTGRAY : ORANGE);
+        float r_tr = (tn->shell_type == SHELL_MG) ? 0.14f : 0.32f;
+        DrawSphere(tp, r_tr, tcol);
     }
 
     if (app->has_impact_fx && (now_ms - app->last_impact_ms < 600)) {
@@ -194,7 +210,9 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
         DrawText("400m",  cx + 12, cy + 35, 13, GREEN);
         DrawText("800m",  cx + 12, cy + 85, 13, GREEN);
         DrawText("1200m", cx + 12, cy + 145, 13, GREEN);
-        DrawText("GUNNER OPTIC [4x]", cx - 75, 24, 16, GREEN);
+        float elev_deg = ((float)(app->gun_pitch + app->hull_pitch) / (float)ANGLE_FULL) * 360.0f;
+        DrawText(TextFormat("GUNNER OPTIC [4x] | Elev: %+.1f deg (UP/DOWN or Wheel)", elev_deg),
+                 cx - 175, 24, 15, GREEN);
     } else if (app->cam_3d_mode == CAM_3D_COMMANDER) {
         DrawText(app->commander_exposed ? "COMMANDER: BINOCULARS (HATCH OPEN - WIDE FOV)"
                                         : "COMMANDER: PERISCOPE (HATCH CLOSED)",

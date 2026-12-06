@@ -35,6 +35,8 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
                  config_key_name(app->cfg.keys[ACT_ASSIST_ALLY]));
         return;
     }
+    
+    int32_t prev_speed = app->speed_mm_s;
 
     if (IsKeyPressed(app->cfg.keys[ACT_WINCH_PULL])) {
         net_send_winch_pull(app);
@@ -113,6 +115,20 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
     int32_t turret_turn = (int32_t)(1200.0f * gunner_eff * dt);
     if (IsKeyDown(app->cfg.keys[ACT_TURRET_LEFT]))  app->turret_yaw = angle_norm(app->turret_yaw + turret_turn);
     if (IsKeyDown(app->cfg.keys[ACT_TURRET_RIGHT])) app->turret_yaw = angle_norm(app->turret_yaw - turret_turn);
+    
+    // Вертикальная наводка ствола (UP/DOWN или колесико мыши)
+    int32_t pitch_step = (int32_t)(420.0f * gunner_eff * dt);
+    float wheel = GetMouseWheelMove();
+    if (IsKeyDown(app->cfg.keys[ACT_GUN_UP]) || wheel > 0.0f) {
+        app->gun_pitch += (wheel > 0.0f) ? (int32_t)(wheel * 90.0f) : pitch_step;
+    }
+    if (IsKeyDown(app->cfg.keys[ACT_GUN_DOWN]) || wheel < 0.0f) {
+        app->gun_pitch -= (wheel < 0.0f) ? (int32_t)(-wheel * 90.0f) : pitch_step;
+    }
+    int32_t max_elev = (app->vehicle_class == VCLASS_SPG) ? deg_to_angle(45) : deg_to_angle(20);
+    int32_t min_depr = -deg_to_angle(5);
+    if (app->gun_pitch > max_elev) app->gun_pitch = max_elev;
+    if (app->gun_pitch < min_depr) app->gun_pitch = min_depr;
 
     float loader_eff = app->crew.posts[POST_LOADER].efficiency / 100.0f;
     uint32_t reload_ms = (uint32_t)(3000.0f / (loader_eff > 0.2f ? loader_eff : 0.2f));
@@ -243,7 +259,16 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         }
     }
 
+    // Раскачка подвески при старте и торможении (влияет на угол ствола в момент выстрела)
+    int32_t accel = app->speed_mm_s - prev_speed;
+    int32_t target_pitch = (accel * 45) / 1000;
+    int32_t max_susp = deg_to_angle(3);
+    if (target_pitch > max_susp) target_pitch = max_susp;
+    if (target_pitch < -max_susp) target_pitch = -max_susp;
+    app->hull_pitch += (int32_t)((float)(target_pitch - app->hull_pitch) * (dt * 8.0f));
+
     static uint32_t last_warn_ms = 0;
+
     if (now_ms - last_warn_ms >= 5000 && app->crew.posts[POST_COMMANDER].health > 20) {
         uint32_t max_fuel_ml = (uint32_t)app->max_fuel_l * 1000;
         if (max_fuel_ml > 0 && app->fuel_ml < (max_fuel_ml * 15) / 100) {

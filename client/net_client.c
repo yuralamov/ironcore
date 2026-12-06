@@ -201,6 +201,10 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         PacketWreckSync *wp = (PacketWreckSync *)event.packet->data;
                         app->wreck_count = (wp->wreck_count > MAX_WRECKS) ? MAX_WRECKS : wp->wreck_count;
                         memcpy(app->wrecks, wp->wrecks, app->wreck_count * sizeof(WreckNet));
+                    } else if (type == PACKET_TRACER_SYNC && event.packet->dataLength == sizeof(PacketTracerSync)) {
+                        PacketTracerSync *tp = (PacketTracerSync *)event.packet->data;
+                        app->tracer_count = (tp->tracer_count > MAX_TRACERS) ? MAX_TRACERS : tp->tracer_count;
+                        memcpy(app->tracers, tp->tracers, app->tracer_count * sizeof(TracerNet));
                     }
                 }
                 enet_packet_destroy(event.packet);
@@ -249,8 +253,12 @@ void net_send_shoot(ClientApp *app, uint32_t now_ms) {
         if (app->ammo_he == 0) return;
         app->ammo_he--;
     }
-
-    PacketShoot pkt = { .type = PACKET_SHOOT, .shell_type = app->selected_shell, .aim_yaw = app->turret_yaw };
+    PacketShoot pkt = {
+        .type = PACKET_SHOOT,
+        .shell_type = app->selected_shell,
+        .aim_yaw = app->turret_yaw,
+        .aim_pitch = app->gun_pitch + app->hull_pitch
+    };
     enet_peer_send(app->peer, 0, enet_packet_create(&pkt, sizeof(pkt), ENET_PACKET_FLAG_RELIABLE));
     app->last_shot_ms = now_ms;
     auto_switch_depleted_shell(app);
