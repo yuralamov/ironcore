@@ -147,9 +147,17 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
         bool is_turning = (IsKeyDown(app->cfg.keys[ACT_STEER_LEFT]) || IsKeyDown(app->cfg.keys[ACT_STEER_RIGHT]));
         float turn_ability = 1.0f;
         if (app->drive_type == DRIVE_WHEELED || app->drive_type == DRIVE_HALFTRACK) {
-            float spd_ratio = fabsf((float)app->speed_mm_s) / 5000.0f;
-            if (spd_ratio > 1.0f) spd_ratio = 1.0f;
-            turn_ability = spd_ratio;
+            int32_t abs_spd = abs(app->speed_mm_s);
+            if (abs_spd < 200) {
+                turn_ability = 0.0f; // Стоя на месте колеса не крутят корпус
+            } else if (abs_spd < 4000) {
+                // На малом ходу (до 14 км/ч) максимальный выворот колес — крутой радиус поворота!
+                turn_ability = 1.35f * ((float)abs_spd / 2500.0f);
+                if (turn_ability > 1.35f) turn_ability = 1.35f;
+            } else {
+                // На высокой скорости угол поворота плавно снижается для устойчивости
+                turn_ability = 0.85f;
+            }
         } else if (is_turning && app->speed_mm_s != 0) {
             mob_factor *= 0.85f;
         }
@@ -209,4 +217,24 @@ void tank_update_physics(ClientApp *app, float dt, uint32_t now_ms) {
             app->speed_mm_s = 0;
         }
     }
+    
+    // Тактические предупреждения командира при критических остатках ресурсов
+    static uint32_t last_warn_ms = 0;
+        if (now_ms - last_warn_ms >= 5000 && app->crew.posts[POST_COMMANDER].health > 20) {
+            uint32_t max_fuel_ml = (uint32_t)app->max_fuel_l * 1000;
+            if (max_fuel_ml > 0 && app->fuel_ml < (max_fuel_ml * 15) / 100) {
+                last_warn_ms = now_ms;
+                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                      "CMD: LOW FUEL (<15%%)! Return to friendly base [Y]!");
+            } else if (app->battery_charge_pct < 15.0f) {
+                last_warn_ms = now_ms;
+                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                      "CMD: BATTERY CRITICAL (<15%%)! Start engine [R] or Base!");
+            } else if ((app->ammo_ap + app->ammo_he) <= 3 && app->vehicle_class != VCLASS_LIGHT_TANK) {
+                last_warn_ms = now_ms;
+                snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                      "CMD: AMMO CRITICAL (<=3 shells)! Resupply at Base [Y]!");
+            }
+        }
+
 }

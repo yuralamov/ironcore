@@ -23,10 +23,11 @@ void render_hangar_screen(ClientApp *app) {
     if (IsKeyPressed(KEY_EIGHT)) net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 8);
     if (IsKeyPressed(KEY_NINE))  net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 9);
 
-    // Настройка раскладки боекомплекта (Z: +AP, N: +HE, M: +SMOKE)
-    if (IsKeyPressed(KEY_Z)) net_send_hangar_action(app, HANGAR_ACT_TUNE_AMMO, 1);
-    if (IsKeyPressed(KEY_N)) net_send_hangar_action(app, HANGAR_ACT_TUNE_AMMO, 2);
-    if (IsKeyPressed(KEY_M)) net_send_hangar_action(app, HANGAR_ACT_TUNE_AMMO, 3);
+    // Настройка раскладки боекомплекта (Z/N/M: увеличить, Shift + Z/N/M: уменьшить)
+    bool shift_down = (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT));
+    if (IsKeyPressed(KEY_Z)) net_send_hangar_action(app, HANGAR_ACT_TUNE_AMMO, shift_down ? 4 : 1);
+    if (IsKeyPressed(KEY_N)) net_send_hangar_action(app, HANGAR_ACT_TUNE_AMMO, shift_down ? 5 : 2);
+    if (IsKeyPressed(KEY_M)) net_send_hangar_action(app, HANGAR_ACT_TUNE_AMMO, shift_down ? 6 : 3);
 
     if (IsKeyPressed(KEY_Q)) net_send_hangar_action(app, HANGAR_ACT_UNEQUIP_SLOT, 0);
     if (IsKeyPressed(KEY_W)) net_send_hangar_action(app, HANGAR_ACT_UNEQUIP_SLOT, 1);
@@ -66,7 +67,7 @@ void render_hangar_screen(ClientApp *app) {
 
     DrawText(TextFormat("Ammo Loadout: AP:%u | HE:%u | SMOKE:%u",
              app->ammo_ap, app->ammo_he, app->ammo_smoke), 40, 190, 15, YELLOW);
-    DrawText("Tune Loadout: [Z] +5 AP | [N] +5 HE | [M] +3 SMOKE", 40, 212, 13, LIGHTGRAY);
+    DrawText("Tune: [Z/N/M] +AP/+HE/+SMK | [Shift+Z/N/M] -AP/-HE/-SMK", 40, 212, 13, LIGHTGRAY);
 
     DrawText("EQUIPPED MODULES (Unequip keys: Q, W, E, R, T, Y):", 40, 248, 15, GOLD);
     const char *mod_names[10] = {
@@ -110,10 +111,25 @@ void render_hangar_screen(ClientApp *app) {
     DrawText("[8] Heavy Recovery Winch (Swamp/Tow)      - 600 pts", 630, 480, 15, RAYWHITE);
     DrawText("[9] Smoke Grenade Launcher (6x Wind Drift)  - 400 pts", 630, 504, 15, RAYWHITE);
 
-    Color btn_col = (app->condition_pct >= 20 && app->active_chassis_id > 0) ? DARKGREEN : MAROON;
-    DrawRectangle(SCREEN_W / 2 - 220, 660, 440, 50, btn_col);
-    DrawRectangleLines(SCREEN_W / 2 - 220, 660, 440, 50, RAYWHITE);
-    DrawText(app->cfg.str_deploy_btn, SCREEN_W / 2 - 195, 675, 18, RAYWHITE);
+    const char *btn_text = app->cfg.str_deploy_btn;
+    Color btn_col = DARKGREEN;
+
+    if (!app->connected) {
+        btn_col = MAROON;
+        btn_text = "OFFLINE: NO SERVER CONNECTION";
+    } else if (app->active_chassis_id == 0) {
+        btn_col = MAROON;
+        btn_text = "SELECT & BUY A VEHICLE FIRST [F1-F5]";
+    } else if (app->condition_pct < 20) {
+        btn_col = MAROON;
+        uint32_t need_pct = 20 - app->condition_pct;
+        uint32_t sec_left = need_pct * 3; // Минимальное ожидание (с учетом форы новичка)
+        btn_text = TextFormat("CRITICAL DAMAGE (%u%%): WAIT ~%u SEC FOR REPAIR", app->condition_pct, sec_left);
+    }
+
+    DrawRectangle(SCREEN_W / 2 - 250, 660, 500, 50, btn_col);
+    DrawRectangleLines(SCREEN_W / 2 - 250, 660, 500, 50, RAYWHITE);
+    DrawText(btn_text, SCREEN_W / 2 - 220, 675, 16, RAYWHITE);
 
     EndDrawing();
 }

@@ -55,4 +55,6 @@ typedef struct {
 void config_load_defaults(ClientConfig *cfg);
 bool config_load_from_file(ClientConfig *cfg, const char *ini_path);
 
+const char *config_key_name(int key_code);
+
 #endif // IRONCORE_CONFIG_LOADER_H

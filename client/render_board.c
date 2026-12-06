@@ -234,8 +234,24 @@ void render_tactical_board(ClientApp *app, uint32_t now_ms) {
         DrawText(app->combat_status_msg, 20, 114, 14, GOLD);
     }
 
-    DrawText("WASD: Drive | Arrows: Turret | SPACE: Fire | V: MG | X: Smoke", 20, 142, 12, GREEN);
-    DrawText("H: Repair | F: Assist | G: Winch | Y: Base Resupply | B: Hangar", 20, 162, 12, GREEN);
+    DrawText(TextFormat("%s%s%s%s: Drive | %s/%s: Turret | %s: Fire | %s: MG | %s: Smoke",
+             config_key_name(app->cfg.keys[ACT_THROTTLE_UP]),
+             config_key_name(app->cfg.keys[ACT_STEER_LEFT]),
+             config_key_name(app->cfg.keys[ACT_THROTTLE_DOWN]),
+             config_key_name(app->cfg.keys[ACT_STEER_RIGHT]),
+             config_key_name(app->cfg.keys[ACT_TURRET_LEFT]),
+             config_key_name(app->cfg.keys[ACT_TURRET_RIGHT]),
+             config_key_name(app->cfg.keys[ACT_FIRE_MAIN]),
+             config_key_name(app->cfg.keys[ACT_FIRE_MG]),
+             config_key_name(app->cfg.keys[ACT_SMOKE_GRENADE])), 20, 142, 12, GREEN);
+
+    DrawText(TextFormat("%s: Repair | %s: Assist | %s: Winch | %s: Base | %s: Hangar",
+             config_key_name(app->cfg.keys[ACT_SELF_REPAIR]),
+             config_key_name(app->cfg.keys[ACT_ASSIST_ALLY]),
+             config_key_name(app->cfg.keys[ACT_WINCH_PULL]),
+             config_key_name(app->cfg.keys[ACT_BASE_RESUPPLY]),
+             config_key_name(app->cfg.keys[ACT_RETURN_HANGAR])), 20, 162, 12, GREEN);
+
     DrawText(TextFormat("Pos: (%d m, %d m) | Elev: %d m",
              app->pos.x / METER_MM, app->pos.y / METER_MM,
              map_get_elevation_mm(&app->map, app->pos) / METER_MM), 20, 186, 13, LIGHTGRAY);

@@ -164,3 +164,28 @@ bool config_load_from_file(ClientConfig *cfg, const char *ini_path) {
     fclose(f);
     return true;
 }
+
+const char *config_key_name(int key_code) {
+    static char buf[8][16];
+    static int idx = 0;
+    char *out = buf[idx];
+    idx = (idx + 1) % 8;
+
+    if (key_code >= KEY_A && key_code <= KEY_Z) {
+        snprintf(out, 16, "%c", 'A' + (key_code - KEY_A));
+        return out;
+    }
+    if (key_code >= KEY_ZERO && key_code <= KEY_NINE) {
+        snprintf(out, 16, "%c", '0' + (key_code - KEY_ZERO));
+        return out;
+    }
+    if (key_code == KEY_SPACE)  return "SPACE";
+    if (key_code == KEY_ENTER)  return "ENTER";
+    if (key_code == KEY_LEFT)   return "LEFT";
+    if (key_code == KEY_RIGHT)  return "RIGHT";
+    if (key_code == KEY_UP)     return "UP";
+    if (key_code == KEY_DOWN)   return "DOWN";
+    if (key_code == KEY_TAB)    return "TAB";
+    if (key_code == KEY_ESCAPE) return "ESC";
+    return "?";
+}
