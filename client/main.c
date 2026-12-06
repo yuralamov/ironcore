@@ -8,6 +8,7 @@
 #include <string.h>
 #include <raylib.h>
 #include "client_state.h"
+#include "render_driver.h"
 
 int main(int argc, char **argv) {
     const char *server_ip = (argc >= 2) ? argv[1] : "127.0.0.1";
@@ -24,6 +25,8 @@ int main(int argc, char **argv) {
     app.engine_running = true;
     app.radio_active = true;
     app.battery_charge_pct = 100.0f;
+    app.view_mode = VIEW_MODE_3D_WORLD;
+    app.cam_3d_mode = CAM_3D_THIRD_PERSON;
 
     map_init_default(&app.map);
     env_init_default(&app.env);
@@ -34,7 +37,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    InitWindow(SCREEN_W, SCREEN_H, "IronCore: Tactical Armored Warfare");
+    InitWindow(SCREEN_W, SCREEN_H, "IronCore: Tactical Armored Warfare (2D / 3D)");
     SetTargetFPS(60);
 
     while (!WindowShouldClose()) {
@@ -44,8 +47,16 @@ int main(int argc, char **argv) {
         net_update(&app, now_ms);
 
         if (app.in_battle) {
+            if (IsKeyPressed(KEY_TAB)) {
+                app.view_mode = (app.view_mode == VIEW_MODE_3D_WORLD)
+                                ? VIEW_MODE_2D_BOARD : VIEW_MODE_3D_WORLD;
+            }
             tank_update_physics(&app, dt, now_ms);
-            render_tactical_board(&app, now_ms);
+            if (app.view_mode == VIEW_MODE_3D_WORLD) {
+                render_3d_battle(&app, now_ms);
+            } else {
+                render_tactical_board(&app, now_ms);
+            }
         } else {
             render_hangar_screen(&app);
         }

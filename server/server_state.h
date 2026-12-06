@@ -59,11 +59,9 @@ typedef struct {
     uint16_t ammo_smoke;
     uint16_t ammo_mg;
     uint8_t smoke_grenades;
-
     uint16_t cfg_ammo_ap;
     uint16_t cfg_ammo_he;
     uint16_t cfg_ammo_smoke;
-
     PlayerDbRecord db_profile;
     AssembledTankStats tank_stats;
 } ServerPlayer;
@@ -76,6 +74,8 @@ typedef struct {
     ShellSpec spec;
     Vec2i start_pos;
     Vec2i pos;
+    int32_t z_mm;       // Текущая высота снаряда над уровнем моря (мм)
+    int32_t vz_mm_s;    // Вертикальная составляющая скорости (мм/с)
     int32_t dir_yaw;
     uint32_t max_dist_mm;
 } ActiveProjectile;
@@ -113,7 +113,7 @@ typedef struct {
 
 // Прототипы подсистем сервера
 void intel_broadcast_updates(ServerWorld *world);
-void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t shell_type, int32_t aim_yaw);
+void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t shell_type, int32_t aim_yaw, int32_t aim_pitch);
 void combat_update_projectiles(ServerWorld *world);
 void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t ally_id);
 void combat_handle_self_repair(ServerWorld *world, uint8_t player_id);

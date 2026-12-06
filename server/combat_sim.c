@@ -77,7 +77,7 @@ static uint8_t pick_post_by_zone(HitZone zone, uint32_t *rng) {
     }
 }
 
-void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t shell_type, int32_t aim_yaw) {
+void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t shell_type, int32_t aim_yaw, int32_t aim_pitch) {
     ServerPlayer *shooter = &world->players[shooter_id];
     if (!shooter->is_connected || !shooter->has_reported || !shooter->in_battle) return;
     if (shooter->crew.posts[POST_COMMANDER].health == 0) return;
@@ -96,6 +96,14 @@ void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t she
         shooter->ammo_he--;
     }
 
+    // Ограничение угла возвышения (-6° .. +45°) для защиты от некорректных пакетов
+    int32_t min_p = -deg_to_angle(6);
+    int32_t max_p = deg_to_angle(45);
+    if (aim_pitch < min_p) aim_pitch = min_p;
+    if (aim_pitch > max_p) aim_pitch = max_p;
+
+    int32_t ground_z = map_get_elevation_mm(&world->world_map, shooter->pos);
+
     for (int k = 0; k < MAX_PROJECTILES; k++) {
         ActiveProjectile *pr = &world->projectiles[k];
         if (!pr->active) {
@@ -109,8 +117,10 @@ void combat_spawn_projectile(ServerWorld *world, uint8_t shooter_id, uint8_t she
                 shooter->pos.y + ((3500 * fixed_sin(pr->dir_yaw)) >> TRIG_SHIFT)
             };
             pr->pos = pr->start_pos;
-            pr->max_dist_mm = (pr->spec.type == SHELL_SMOKE) ? (220 * METER_MM)
-                            : ((pr->spec.type == SHELL_MG) ? (900 * METER_MM) : (1500 * METER_MM));
+            pr->z_mm = ground_z + 2050; // Высота оси ствола (~2.05 м над грунтом)
+            pr->vz_mm_s = (int32_t)(((int64_t)pr->spec.muzzle_vel_mm_s * fixed_sin(aim_pitch)) >> TRIG_SHIFT);
+            pr->max_dist_mm = (pr->spec.type == SHELL_SMOKE) ? (350 * METER_MM)
+                            : ((pr->spec.type == SHELL_MG) ? (900 * METER_MM) : (2200 * METER_MM));
             shooter->last_fire_tick = world->current_tick;
             break;
         }
@@ -172,6 +182,8 @@ static void combat_check_tank_collisions(ServerWorld *world) {
 void combat_update_projectiles(ServerWorld *world) {
     combat_check_tank_collisions(world);
 
+    PacketTracerSync tpkt = { .type = PACKET_TRACER_SYNC };
+
     for (int i = 0; i < MAX_PROJECTILES; i++) {
         ActiveProjectile *pr = &world->projectiles[i];
         if (!pr->active) continue;
@@ -184,6 +196,40 @@ void combat_update_projectiles(ServerWorld *world) {
             .y = pr->pos.y + ((step_mm * fixed_sin(pr->dir_yaw)) >> TRIG_SHIFT)
                            + ((wind_step_mm * fixed_sin(world->env.wind_dir_yaw)) >> TRIG_SHIFT)
         };
+
+        // Вертикальная баллистика (парабола под действием силы тяжести g = 9810 мм/с^2)
+        int32_t next_z = pr->z_mm + (pr->vz_mm_s / TICK_RATE);
+        pr->vz_mm_s -= (9810 / TICK_RATE);
+
+        // 1. Проверка падения снаряда в грунт (недолет или навесной удар)
+        int32_t terrain_z = map_get_elevation_mm(&world->world_map, next_pos);
+        if (next_z <= terrain_z) {
+            if (pr->spec.type == SHELL_SMOKE) {
+                combat_spawn_smoke(world, next_pos, 35000, 28000);
+            } else if (pr->spec.type != SHELL_MG) {
+                PacketCombatEvent ev = {
+                    .type = PACKET_COMBAT_EVENT, .shooter_id = pr->shooter_id, .target_id = 255,
+                    .shell_type = (uint8_t)pr->spec.type, .outcome = HIT_NON_PENETRATION, .impact_pos = next_pos
+                };
+                notify_combat_event(world, &ev);
+            }
+            pr->active = false;
+            continue;
+        }
+
+        // 2. Проверка попадания в здание (высота зданий 8000 мм = 8 м)
+        if (next_z < terrain_z + 8000 && !map_has_line_of_sight(&world->world_map, pr->pos, next_pos)) {
+            if (pr->spec.type == SHELL_SMOKE) combat_spawn_smoke(world, next_pos, 35000, 28000);
+            else {
+                PacketCombatEvent ev = {
+                    .type = PACKET_COMBAT_EVENT, .shooter_id = pr->shooter_id, .target_id = 255,
+                    .shell_type = (uint8_t)pr->spec.type, .outcome = HIT_NON_PENETRATION, .impact_pos = next_pos
+                };
+                notify_combat_event(world, &ev);
+            }
+            pr->active = false;
+            continue;
+        }
 
         if (!map_has_line_of_sight(&world->world_map, pr->pos, next_pos)) {
             if (pr->spec.type == SHELL_SMOKE) combat_spawn_smoke(world, next_pos, 35000, 28000);
@@ -208,6 +254,8 @@ void combat_update_projectiles(ServerWorld *world) {
                 tgt->pos.x - TANK_RADIUS_MM, tgt->pos.y - TANK_RADIUS_MM,
                 tgt->pos.x + TANK_RADIUS_MM, tgt->pos.y + TANK_RADIUS_MM
             };
+            int32_t tgt_ground_z = map_get_elevation_mm(&world->world_map, tgt->pos);
+            if (next_z < tgt_ground_z || next_z > tgt_ground_z + 2850) continue; // Перелет выше башни!
             if (line_intersects_box(pr->pos, next_pos, &tank_box)) {
                 if (pr->spec.type == SHELL_SMOKE) {
                     combat_spawn_smoke(world, tgt->pos, 35000, 28000);
@@ -291,6 +339,12 @@ void combat_update_projectiles(ServerWorld *world) {
         if (hit_tank) continue;
 
         pr->pos = next_pos;
+        pr->z_mm = next_z;
+        if (pr->active && tpkt.tracer_count < MAX_TRACERS) {
+            tpkt.tracers[tpkt.tracer_count++] = (TracerNet){
+                .pos = pr->pos, .z_mm = pr->z_mm, .shell_type = (uint8_t)pr->spec.type
+            };
+        }
         if (vec2i_dist(pr->start_pos, pr->pos) >= pr->max_dist_mm) {
             if (pr->spec.type == SHELL_SMOKE) combat_spawn_smoke(world, pr->pos, 35000, 28000);
             pr->active = false;
@@ -339,6 +393,8 @@ void combat_update_projectiles(ServerWorld *world) {
                            enet_packet_create(&spkt, sizeof(spkt), ENET_PACKET_FLAG_UNSEQUENCED));
             enet_peer_send(world->players[i].peer, 1,
                            enet_packet_create(&wpkt, sizeof(wpkt), ENET_PACKET_FLAG_UNSEQUENCED));
+            enet_peer_send(world->players[i].peer, 1,
+                           enet_packet_create(&tpkt, sizeof(tpkt), ENET_PACKET_FLAG_UNSEQUENCED));
         }
     }
 }

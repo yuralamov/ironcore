@@ -145,7 +145,7 @@ int main(void) {
                             movement_validate_report(&world, &world.players[id], rep, enet_time_get());
                         } else if (type == PACKET_SHOOT && event.packet->dataLength == sizeof(PacketShoot)) {
                             PacketShoot *sh = (PacketShoot *)event.packet->data;
-                            combat_spawn_projectile(&world, id, sh->shell_type, sh->aim_yaw);
+                            combat_spawn_projectile(&world, id, sh->shell_type, sh->aim_yaw, sh->aim_pitch);
                         } else if (type == PACKET_ASSIST_REPAIR && event.packet->dataLength == sizeof(PacketAssistRepair)) {
                             PacketAssistRepair *ar = (PacketAssistRepair *)event.packet->data;
                             combat_handle_assist_repair(&world, id, ar->ally_id);

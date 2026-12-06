@@ -61,6 +61,8 @@ void config_load_defaults(ClientConfig *cfg) {
     cfg->keys[ACT_WINCH_PULL]    = KEY_G;
     cfg->keys[ACT_BASE_RESUPPLY] = KEY_Y;
     cfg->keys[ACT_RETURN_HANGAR] = KEY_B;
+    cfg->keys[ACT_GUN_UP]        = KEY_UP;
+    cfg->keys[ACT_GUN_DOWN]      = KEY_DOWN;
 
     snprintf(cfg->str_hull, sizeof(cfg->str_hull), "Hull");
     snprintf(cfg->str_crew, sizeof(cfg->str_crew), "Crew");
@@ -160,6 +162,8 @@ bool config_load_from_file(ClientConfig *cfg, const char *ini_path) {
         else if (strcmp(k, "ACTION_WINCH_PULL") == 0) cfg->keys[ACT_WINCH_PULL] = key_code;
         else if (strcmp(k, "ACTION_BASE_RESUPPLY") == 0) cfg->keys[ACT_BASE_RESUPPLY] = key_code;
         else if (strcmp(k, "ACTION_RETURN_HANGAR") == 0) cfg->keys[ACT_RETURN_HANGAR] = key_code;
+        else if (strcmp(k, "ACTION_GUN_UP") == 0) cfg->keys[ACT_GUN_UP] = key_code;
+        else if (strcmp(k, "ACTION_GUN_DOWN") == 0) cfg->keys[ACT_GUN_DOWN] = key_code;
     }
     fclose(f);
     return true;

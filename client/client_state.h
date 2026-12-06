@@ -114,6 +114,8 @@ typedef struct {
 
     WorldEnvironment env;
     ClientConfig cfg;
+    uint8_t view_mode;   // RenderViewMode (0 = 2D планшет, 1 = 3D бой)
+    uint8_t cam_3d_mode; // Camera3DMode (0 = 3-е лицо, 1 = Командир, 2 = Наводчик)
 } ClientApp;
 
 bool net_init(ClientApp *app, const char *server_ip);
@@ -132,6 +134,7 @@ void net_send_winch_pull(ClientApp *app);
 void net_send_smoke_launch(ClientApp *app);
 void net_send_mg_burst(ClientApp *app);
 void net_send_base_resupply(ClientApp *app);
+void render_3d_battle(ClientApp *app, uint32_t now_ms);
 
 #endif // IRONCORE_CLIENT_STATE_H
 

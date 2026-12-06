@@ -38,7 +38,8 @@ typedef enum {
     PACKET_SMOKE_LAUNCH,         // Клиент -> Сервер: отстрел дымовой гранаты (клавиша X)
     PACKET_SMOKE_SYNC,           // Сервер -> Клиент: координаты и плотность дымовых завес
     PACKET_WRECK_SYNC,           // Сервер -> Клиент: остовы подбитой техники на поле боя
-    PACKET_BASE_RESUPPLY         // Клиент -> Сервер: пополнение БК/топлива и ремонт на тыловой базе
+    PACKET_BASE_RESUPPLY,        // Клиент -> Сервер: пополнение БК/топлива и ремонт на тыловой базе
+    PACKET_TRACER_SYNC           // Трассеры своих и вражеских снарядов в 3D
 } PacketType;
 
 /** @brief Источник получения разведданных о цели */
@@ -126,6 +127,7 @@ typedef struct {
     uint8_t type;
     uint8_t shell_type;
     int32_t aim_yaw;
+    int32_t aim_pitch; // Угол возвышения/склонения ствола + тангаж подвески
 } PacketShoot;
 
 typedef struct {
@@ -247,6 +249,19 @@ typedef struct {
 typedef struct {
     uint8_t type;
 } PacketBaseResupply;
+
+#define MAX_TRACERS 32
+typedef struct {
+    Vec2i pos;
+    int32_t z_mm;
+    uint8_t shell_type;
+} TracerNet;
+
+typedef struct {
+    uint8_t type;
+    uint8_t tracer_count;
+    TracerNet tracers[MAX_TRACERS];
+} PacketTracerSync;
 
 #pragma pack(pop)
 
