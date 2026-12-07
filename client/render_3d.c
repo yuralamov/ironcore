@@ -58,48 +58,55 @@ static void draw_tank_3d(Vec2i pos, float elev_m, int32_t hull_yaw, int32_t turr
     rlPopMatrix();
 }
 
-static Color get_terrain_vertex_color(float y_m) {
-    if (y_m < -0.2f) return (Color){ 55, 85, 115, 255 };   // Дно реки / русло
-    if (y_m > 8.0f)  return (Color){ 135, 128, 100, 255 }; // Каменистая вершина холма
-    if (y_m > 3.0f)  return (Color){ 122, 134, 86, 255 };  // Склон возвышенности
-    return (Color){ 105, 125, 78, 255 };                   // Равнина / луг
+static Color get_terrain_cell_color(const BattleMap *map, Vec2i wpos, float y_m) {
+    SurfaceType surf = map_get_surface_at(map, wpos);
+    if (surf == SURFACE_ASPHALT)      return (Color){ 75, 78, 82, 255 };    // Асфальтовое шоссе
+    if (surf == SURFACE_DIRT_ROAD)    return (Color){ 130, 110, 82, 255 };  // Грунтовая дорога
+    if (surf == SURFACE_SHALLOW_FORD) return (Color){ 145, 165, 155, 255 }; // Песчаный брод
+    if (surf == SURFACE_SWAMP)        return (Color){ 88, 96, 48, 255 };    // Топкое болото
+    if (y_m < -0.2f)                  return (Color){ 50, 80, 110, 255 };   // Русло реки
+    if (y_m > 7.0f)                   return (Color){ 138, 130, 102, 255 }; // Вершина холма
+    if (y_m > 2.0f)                   return (Color){ 118, 132, 82, 255 };  // Склон
+    return (Color){ 102, 124, 74, 255 };                                    // Луг / равнина
 }
 
-/** @brief Отрисовка объемного 3D-рельефа местности (Terrain Mesh) по сетке высот */
+/** @brief Отрисовка объемного 3D-рельефа местности (Terrain Mesh) с грунтами и дорогами */
 static void draw_terrain_mesh_3d(const BattleMap *map) {
-    const int step_m = 20;
+    const int step_m = 10; // Шаг сетки 10 м для точного повторения дорог, моста и склонов
     const int min_x = -620, max_x = 620;
     const int min_z = -420, max_z = 420;
 
     rlBegin(RL_TRIANGLES);
     for (int z = min_z; z < max_z; z += step_m) {
         for (int x = min_x; x < max_x; x += step_m) {
-            // 4 угла ячейки сетки (в мировых координатах world_y = -z)
-            float y00 = (float)map_get_elevation_mm(map, (Vec2i){ x * METER_MM,          -z * METER_MM }) / METER_MM;
-            float y10 = (float)map_get_elevation_mm(map, (Vec2i){ (x + step_m) * METER_MM, -z * METER_MM }) / METER_MM;
-            float y01 = (float)map_get_elevation_mm(map, (Vec2i){ x * METER_MM,          -(z + step_m) * METER_MM }) / METER_MM;
-            float y11 = (float)map_get_elevation_mm(map, (Vec2i){ (x + step_m) * METER_MM, -(z + step_m) * METER_MM }) / METER_MM;
+            Vec2i p00 = { x * METER_MM,          -z * METER_MM };
+            Vec2i p10 = { (x + step_m) * METER_MM, -z * METER_MM };
+            Vec2i p01 = { x * METER_MM,          -(z + step_m) * METER_MM };
+            Vec2i p11 = { (x + step_m) * METER_MM, -(z + step_m) * METER_MM };
 
-            Color c00 = get_terrain_vertex_color(y00);
-            Color c10 = get_terrain_vertex_color(y10);
-            Color c01 = get_terrain_vertex_color(y01);
-            Color c11 = get_terrain_vertex_color(y11);
+            float y00 = (float)map_get_elevation_mm(map, p00) / METER_MM;
+            float y10 = (float)map_get_elevation_mm(map, p10) / METER_MM;
+            float y01 = (float)map_get_elevation_mm(map, p01) / METER_MM;
+            float y11 = (float)map_get_elevation_mm(map, p11) / METER_MM;
 
-            // Треугольник 1
-            rlColor4ub(c00.r, c00.g, c00.b, 255); rlVertex3f((float)x,          y00, (float)z);
-            rlColor4ub(c01.r, c01.g, c01.b, 255); rlVertex3f((float)x,          y01, (float)(z + step_m));
-            rlColor4ub(c10.r, c10.g, c10.b, 255); rlVertex3f((float)(x + step_m), y10, (float)z);
+            // Цвет ячейки берем по центру квада, чтобы шоссе и брод имели четкие края
+            Vec2i p_mid = { (x + step_m / 2) * METER_MM, -(z + step_m / 2) * METER_MM };
+            Color col = get_terrain_cell_color(map, p_mid, (y00 + y11) * 0.5f);
 
-            // Треугольник 2
-            rlColor4ub(c10.r, c10.g, c10.b, 255); rlVertex3f((float)(x + step_m), y10, (float)z);
-            rlColor4ub(c01.r, c01.g, c01.b, 255); rlVertex3f((float)x,          y01, (float)(z + step_m));
-            rlColor4ub(c11.r, c11.g, c11.b, 255); rlVertex3f((float)(x + step_m), y11, (float)(z + step_m));
+            rlColor4ub(col.r, col.g, col.b, 255);
+            rlVertex3f((float)x,          y00, (float)z);
+            rlVertex3f((float)x,          y01, (float)(z + step_m));
+            rlVertex3f((float)(x + step_m), y10, (float)z);
+
+            rlVertex3f((float)(x + step_m), y10, (float)z);
+            rlVertex3f((float)x,          y01, (float)(z + step_m));
+            rlVertex3f((float)(x + step_m), y11, (float)(z + step_m));
         }
     }
     rlEnd();
 
-    // Водная гладь на уровне Y = 0.0 м в русле реки
-    DrawCube((Vector3){ 240.0f, -0.15f, 0.0f }, 55.0f, 0.2f, 800.0f, Fade((Color){ 35, 105, 195, 255 }, 0.72f));
+    // Водная гладь на уровне Y = -0.15 м (ниже моста дороги, но выше дна реки)
+    DrawCube((Vector3){ 240.0f, -0.25f, 0.0f }, 42.0f, 0.2f, 800.0f, Fade((Color){ 35, 105, 195, 255 }, 0.72f));
 }
 
 void render_3d_battle(ClientApp *app, uint32_t now_ms) {
@@ -147,20 +154,6 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
 
     // Земля (поле боя) и координатная сетка
     draw_terrain_mesh_3d(&app->map);
-
-    // Грунты и водные преграды в 3D
-    for (uint8_t i = 0; i < app->map.surface_count; i++) {
-        SurfaceZone *sz = &app->map.surfaces[i];
-        if (sz->type == SURFACE_DEEP_WATER) continue; // Вода уже отрисована в draw_terrain_mesh_3d
-        float cx = ((float)(sz->area.min_x + sz->area.max_x) * 0.5f) / METER_MM;
-        float cz = -((float)(sz->area.min_y + sz->area.max_y) * 0.5f) / METER_MM;
-        float sx = (float)(sz->area.max_x - sz->area.min_x) / METER_MM;
-        float sz_len = (float)(sz->area.max_y - sz->area.min_y) / METER_MM;
-        float surf_y = (float)map_get_elevation_mm(&app->map, (Vec2i){ (int32_t)(cx * METER_MM), (int32_t)(-cz * METER_MM) }) / METER_MM;
-        Color scol = (sz->type == SURFACE_ASPHALT) ? DARKGRAY :
-                     ((sz->type == SURFACE_SHALLOW_FORD) ? SKYBLUE : (Color){ 95, 100, 50, 255 });
-        DrawCube((Vector3){ cx, surf_y + 0.08f, cz }, sx, 0.12f, sz_len, scol);
-    }
 
     // Тыловые базы команд (маркерные зоны на земле)
     DrawCube((Vector3){ -540.0f, 0.08f, 0.0f }, 80.0f, 0.15f, 120.0f, Fade(BLUE, 0.45f));
