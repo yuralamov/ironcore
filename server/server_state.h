@@ -119,17 +119,17 @@ void combat_handle_assist_repair(ServerWorld *world, uint8_t helper_id, uint8_t 
 void combat_handle_self_repair(ServerWorld *world, uint8_t player_id);
 void combat_launch_smoke_grenade(ServerWorld *world, uint8_t player_id);
 void combat_spawn_wreck(ServerWorld *world, Vec2i pos, int32_t hull_yaw, uint8_t vehicle_class);
-
 bool data_load_chassis(GameCatalog *cat, const char *csv_path);
 bool data_load_modules(GameCatalog *cat, const char *csv_path);
-
 void apply_vehicle_config(ServerWorld *world, ServerPlayer *p, uint16_t chassis_id, const uint16_t *mods, uint8_t mod_count);
 void hangar_send_sync(ServerPlayer *p, const char *msg);
 void hangar_handle_login(ServerWorld *world, ServerPlayer *p, const char *callsign);
 void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, uint16_t param);
 void hangar_handle_base_resupply(ServerWorld *world, ServerPlayer *p);
-
 void movement_validate_report(ServerWorld *world, ServerPlayer *p, const PacketStateReport *rep, uint32_t now_ms);
 void movement_handle_winch_pull(ServerWorld *world, ServerPlayer *p);
+void notify_combat_event(ServerWorld *world, const PacketCombatEvent *ev);
+void field_ops_spawn_smoke(ServerWorld *world, Vec2i pos, uint32_t radius_mm, uint32_t duration_ms);
+void field_ops_update_world(ServerWorld *world);
 
 #endif // IRONCORE_SERVER_STATE_H
