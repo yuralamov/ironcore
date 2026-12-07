@@ -250,7 +250,6 @@ void combat_update_projectiles(ServerWorld *world) {
             if (t == pr->shooter_id || !tgt->is_connected || !tgt->has_reported || !tgt->in_battle) continue;
             if (tgt->crew.posts[POST_COMMANDER].health == 0) continue;
 
-            ObstacleBox tank_box = {
             int32_t tgt_ground_z = map_get_elevation_mm(&world->world_map, tgt->pos);
             VehicleHitbox3D hb = ballistics_get_hitbox_by_class(tgt->vehicle_class);
 
