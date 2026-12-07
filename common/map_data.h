@@ -135,12 +135,27 @@ static inline uint8_t map_get_cover_bonus(const BattleMap *map, Vec2i pos) {
 /** @brief Высота рельефа над уровнем моря в миллиметрах */
 static inline int32_t map_get_elevation_mm(const BattleMap *map, Vec2i pos) {
     (void)map;
-    // Плавная возвышенность в центре и низина у реки
+    int32_t h_mm = 0;
+
+    // 1. Центральный тактический холм (высота до +14 м, идеален для позиции Hull-Down)
     int64_t d_hill = vec2i_dist_sq(pos, (Vec2i){ 0, 80 * METER_MM });
-    if (d_hill < (int64_t)(180 * METER_MM) * (180 * METER_MM)) {
-        return 12000 - (int32_t)(isqrt64((uint64_t)d_hill) / 15);
+    if (d_hill < (int64_t)(190 * METER_MM) * (190 * METER_MM)) {
+        h_mm += 14000 - (int32_t)(isqrt64((uint64_t)d_hill) / 13);
     }
-    return 0;
+
+    // 2. Юго-западная гряда (высота до +9 м)
+    int64_t d_ridge = vec2i_dist_sq(pos, (Vec2i){ -260 * METER_MM, -140 * METER_MM });
+    if (d_ridge < (int64_t)(160 * METER_MM) * (160 * METER_MM)) {
+        h_mm += 9000 - (int32_t)(isqrt64((uint64_t)d_ridge) / 17);
+    }
+
+    // 3. Русло реки на востоке (x = 220..260 м): глубокое (-1.8 м), но в зоне брода (y = -40..+40 м) мелкое (-0.6 м)
+    if (pos.x >= 210 * METER_MM && pos.x <= 270 * METER_MM) {
+        int32_t depth = (pos.y >= -40 * METER_MM && pos.y <= 40 * METER_MM) ? -600 : -1800;
+        h_mm += depth;
+    }
+
+    return h_mm;
 }
 
 /** @brief Тип грунта под точкой pos */

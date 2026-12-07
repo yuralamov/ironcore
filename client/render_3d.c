@@ -58,6 +58,50 @@ static void draw_tank_3d(Vec2i pos, float elev_m, int32_t hull_yaw, int32_t turr
     rlPopMatrix();
 }
 
+static Color get_terrain_vertex_color(float y_m) {
+    if (y_m < -0.2f) return (Color){ 55, 85, 115, 255 };   // Дно реки / русло
+    if (y_m > 8.0f)  return (Color){ 135, 128, 100, 255 }; // Каменистая вершина холма
+    if (y_m > 3.0f)  return (Color){ 122, 134, 86, 255 };  // Склон возвышенности
+    return (Color){ 105, 125, 78, 255 };                   // Равнина / луг
+}
+
+/** @brief Отрисовка объемного 3D-рельефа местности (Terrain Mesh) по сетке высот */
+static void draw_terrain_mesh_3d(const BattleMap *map) {
+    const int step_m = 20;
+    const int min_x = -620, max_x = 620;
+    const int min_z = -420, max_z = 420;
+
+    rlBegin(RL_TRIANGLES);
+    for (int z = min_z; z < max_z; z += step_m) {
+        for (int x = min_x; x < max_x; x += step_m) {
+            // 4 угла ячейки сетки (в мировых координатах world_y = -z)
+            float y00 = (float)map_get_elevation_mm(map, (Vec2i){ x * METER_MM,          -z * METER_MM }) / METER_MM;
+            float y10 = (float)map_get_elevation_mm(map, (Vec2i){ (x + step_m) * METER_MM, -z * METER_MM }) / METER_MM;
+            float y01 = (float)map_get_elevation_mm(map, (Vec2i){ x * METER_MM,          -(z + step_m) * METER_MM }) / METER_MM;
+            float y11 = (float)map_get_elevation_mm(map, (Vec2i){ (x + step_m) * METER_MM, -(z + step_m) * METER_MM }) / METER_MM;
+
+            Color c00 = get_terrain_vertex_color(y00);
+            Color c10 = get_terrain_vertex_color(y10);
+            Color c01 = get_terrain_vertex_color(y01);
+            Color c11 = get_terrain_vertex_color(y11);
+
+            // Треугольник 1
+            rlColor4ub(c00.r, c00.g, c00.b, 255); rlVertex3f((float)x,          y00, (float)z);
+            rlColor4ub(c01.r, c01.g, c01.b, 255); rlVertex3f((float)x,          y01, (float)(z + step_m));
+            rlColor4ub(c10.r, c10.g, c10.b, 255); rlVertex3f((float)(x + step_m), y10, (float)z);
+
+            // Треугольник 2
+            rlColor4ub(c10.r, c10.g, c10.b, 255); rlVertex3f((float)(x + step_m), y10, (float)z);
+            rlColor4ub(c01.r, c01.g, c01.b, 255); rlVertex3f((float)x,          y01, (float)(z + step_m));
+            rlColor4ub(c11.r, c11.g, c11.b, 255); rlVertex3f((float)(x + step_m), y11, (float)(z + step_m));
+        }
+    }
+    rlEnd();
+
+    // Водная гладь на уровне Y = 0.0 м в русле реки
+    DrawCube((Vector3){ 240.0f, -0.15f, 0.0f }, 55.0f, 0.2f, 800.0f, Fade((Color){ 35, 105, 195, 255 }, 0.72f));
+}
+
 void render_3d_battle(ClientApp *app, uint32_t now_ms) {
     // Переключение камер в 3D-режиме (F1: 3-е лицо, F2: Командир, F3: Прицел наводчика)
     if (IsKeyPressed(KEY_F1)) app->cam_3d_mode = CAM_3D_THIRD_PERSON;
@@ -102,20 +146,20 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
     BeginMode3D(cam);
 
     // Земля (поле боя) и координатная сетка
-    DrawPlane((Vector3){ 0.0f, 0.0f, 0.0f }, (Vector2){ 1400.0f, 1000.0f }, (Color){ 115, 130, 85, 255 });
-    DrawGrid(60, 20.0f);
+    draw_terrain_mesh_3d(&app->map);
 
     // Грунты и водные преграды в 3D
     for (uint8_t i = 0; i < app->map.surface_count; i++) {
         SurfaceZone *sz = &app->map.surfaces[i];
+        if (sz->type == SURFACE_DEEP_WATER) continue; // Вода уже отрисована в draw_terrain_mesh_3d
         float cx = ((float)(sz->area.min_x + sz->area.max_x) * 0.5f) / METER_MM;
         float cz = -((float)(sz->area.min_y + sz->area.max_y) * 0.5f) / METER_MM;
         float sx = (float)(sz->area.max_x - sz->area.min_x) / METER_MM;
         float sz_len = (float)(sz->area.max_y - sz->area.min_y) / METER_MM;
+        float surf_y = (float)map_get_elevation_mm(&app->map, (Vec2i){ (int32_t)(cx * METER_MM), (int32_t)(-cz * METER_MM) }) / METER_MM;
         Color scol = (sz->type == SURFACE_ASPHALT) ? DARKGRAY :
-                     ((sz->type == SURFACE_DEEP_WATER) ? BLUE :
-                     ((sz->type == SURFACE_SHALLOW_FORD) ? SKYBLUE : (Color){ 95, 100, 50, 255 }));
-        DrawCube((Vector3){ cx, 0.05f, cz }, sx, 0.1f, sz_len, scol);
+                     ((sz->type == SURFACE_SHALLOW_FORD) ? SKYBLUE : (Color){ 95, 100, 50, 255 });
+        DrawCube((Vector3){ cx, surf_y + 0.08f, cz }, sx, 0.12f, sz_len, scol);
     }
 
     // Тыловые базы команд (маркерные зоны на земле)
@@ -129,8 +173,9 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
         float cz = -((float)(b->min_y + b->max_y) * 0.5f) / METER_MM;
         float sx = (float)(b->max_x - b->min_x) / METER_MM;
         float sz_len = (float)(b->max_y - b->min_y) / METER_MM;
-        DrawCube((Vector3){ cx, 4.0f, cz }, sx, 8.0f, sz_len, (Color){ 130, 125, 115, 255 });
-        DrawCubeWires((Vector3){ cx, 4.0f, cz }, sx, 8.0f, sz_len, BLACK);
+        float surf_y = (float)map_get_elevation_mm(&app->map, (Vec2i){ (int32_t)(cx * METER_MM), (int32_t)(-cz * METER_MM) }) / METER_MM;
+        DrawCube((Vector3){ cx, surf_y + 4.0f, cz }, sx, 8.0f, sz_len, (Color){ 130, 125, 115, 255 });
+        DrawCubeWires((Vector3){ cx, surf_y + 4.0f, cz }, sx, 8.0f, sz_len, BLACK);
     }
 
     // Лесные массивы (процедурные группы деревьев)
@@ -141,9 +186,11 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
         for (int t = 0; t < 14; t++) {
             float ang = (float)t * 0.45f;
             float dist = (r_m * 0.75f) * ((t % 3 + 1) / 3.0f);
-            Vector3 tp = { fc.x + cosf(ang) * dist, 0.0f, fc.z + sinf(ang) * dist };
-            DrawCylinder(tp, 0.35f, 0.45f, 3.5f, 6, BROWN);
-            DrawCylinder((Vector3){ tp.x, 3.2f, tp.z }, 0.0f, 2.6f, 6.5f, 8, DARKGREEN);
+            float tx = fc.x + cosf(ang) * dist;
+            float tz = fc.z + sinf(ang) * dist;
+            float tree_y = (float)map_get_elevation_mm(&app->map, (Vec2i){ (int32_t)(tx * METER_MM), (int32_t)(-tz * METER_MM) }) / METER_MM;
+            DrawCylinder((Vector3){ tx, tree_y, tz }, 0.35f, 0.45f, 3.5f, 6, BROWN);
+            DrawCylinder((Vector3){ tx, tree_y + 3.2f, tz }, 0.0f, 2.6f, 6.5f, 8, DARKGREEN);
         }
     }
 
