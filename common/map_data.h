@@ -19,7 +19,7 @@
 #define MAX_COVER_ZONES   64
 #define MAX_SURFACE_ZONES 32
 #define MAX_HEIGHT_NODES  16384 // До 128x128 узлов высот
-#define MAX_MASK_CELLS    16384 // До 128x128 ячеек маски грунтов
+#define MAX_MASK_CELLS    262144 // До 512x512 ячеек маски грунтов (400x400 = 160000)
 
 typedef enum {
     SURFACE_PLOWED_FIELD = 1,
@@ -306,19 +306,19 @@ static inline bool map_load_bundle(BattleMap *map, const char *dir_path) {
     }
     fclose(f);
 
-    // Чтение бинарной маски грунтов surface_mask.bin (формат ICSM)
+    // Чтение бинарной маски грунтов surface_mask.bin (формат ICSM: 4b magic + 4b cols + 4b rows)
     char mask_path[256];
     snprintf(mask_path, sizeof(mask_path), "%s/surface_mask.bin", dir_path);
     FILE *mf = fopen(mask_path, "rb");
     if (mf) {
         char magic[4] = {0};
-        uint16_t cols = 0, rows = 0;
+        uint32_t cols = 0, rows = 0;
         if (fread(magic, 1, 4, mf) == 4 && memcmp(magic, "ICSM", 4) == 0 &&
-            fread(&cols, 2, 1, mf) == 1 && fread(&rows, 2, 1, mf) == 1) {
-            uint32_t total = (uint32_t)cols * rows;
+            fread(&cols, 4, 1, mf) == 1 && fread(&rows, 4, 1, mf) == 1) {
+            uint32_t total = cols * rows;
             if (total <= MAX_MASK_CELLS && fread(map->mask_data, 1, total, mf) == total) {
-                map->mask_cols = cols;
-                map->mask_rows = rows;
+                map->mask_cols = (uint16_t)cols;
+                map->mask_rows = (uint16_t)rows;
             }
         }
         fclose(mf);
