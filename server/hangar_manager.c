@@ -137,6 +137,9 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
         p->in_battle = true;
         p->has_reported = false;
         p->is_bogged_down = false;
+        p->pos = map_pick_base_spawn(&world->world_map, p->team_id, &world->battle_seed);
+        p->hull_yaw = (p->team_id == TEAM_ALPHA) ? world->world_map.spawn_alpha_yaw : world->world_map.spawn_bravo_yaw;
+        p->turret_yaw = p->hull_yaw;
         crew_init_healthy(&p->crew);
 
         p->ammo_ap = p->cfg_ammo_ap;
@@ -145,9 +148,16 @@ void hangar_handle_action(ServerWorld *world, ServerPlayer *p, uint8_t action, u
         p->ammo_mg = 600;
         p->smoke_grenades = p->tank_stats.smoke_grenade_cap;
 
-        logger_log(LOG_INFO, "'%s' deployed into BATTLE! (AP:%u HE:%u SMK:%u Grn:%u)",
-                   p->db_profile.callsign, p->ammo_ap, p->ammo_he, p->ammo_smoke, p->smoke_grenades);
-        hangar_send_sync(p, "Deployed to combat zone!");
+        logger_log(LOG_INFO, "'%s' deployed into BATTLE at Base (%d m, %d m)!",
+                   p->db_profile.callsign, p->pos.x / METER_MM, p->pos.y / METER_MM);
+        hangar_send_sync(p, "Deployed to rear base!");
+
+        PacketPositionCorrection spawn_pkt = {
+            .type = PACKET_POSITION_CORRECTION,
+            .valid_pos = p->pos,
+            .status_flags = 0
+        };
+        enet_peer_send(p->peer, 0, enet_packet_create(&spawn_pkt, sizeof(spawn_pkt), ENET_PACKET_FLAG_RELIABLE));
 
     } else if (action == HANGAR_ACT_RETURN_HANGAR) {
         if (!p->in_battle) return;

@@ -28,7 +28,7 @@ int main(int argc, char **argv) {
     app.view_mode = VIEW_MODE_3D_WORLD;
     app.cam_3d_mode = CAM_3D_THIRD_PERSON;
 
-    map_init_default(&app.map);
+    map_load_bundle(&app.map, "assets/maps/River_Salient_1");
     env_init_default(&app.env);
     crew_init_healthy(&app.crew);
 
@@ -38,6 +38,16 @@ int main(int argc, char **argv) {
     }
 
     InitWindow(SCREEN_W, SCREEN_H, "IronCore: Tactical Armored Warfare (2D / 3D)");
+    if (FileExists("assets/icon.png")) {
+        Image icon = LoadImage("assets/icon.png");
+        SetWindowIcon(icon);
+        UnloadImage(icon);
+    }
+    if (FileExists("assets/maps/River_Salient_1/tactical_2d.png")) {
+        app.tactical_tex = LoadTexture("assets/maps/River_Salient_1/tactical_2d.png");
+        app.has_tactical_tex = (app.tactical_tex.id > 0);
+    }
+
     SetTargetFPS(60);
 
     while (!WindowShouldClose()) {
@@ -63,6 +73,7 @@ int main(int argc, char **argv) {
     }
 
     net_shutdown(&app);
+    if (app.has_tactical_tex) UnloadTexture(app.tactical_tex);
     CloseWindow();
     return 0;
 }

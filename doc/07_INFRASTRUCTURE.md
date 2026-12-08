@@ -14,6 +14,14 @@
 | **Game Client** | Workstation (Ubuntu 26.04) | Desktop GPU | `192.168.0.200/24` | Игровой клиент `ironcore_client` (2D/3D Raylib) + редактор карт `ironcore_editor`. |
 
 ---
+`/etc/hosts` на ironcore-db, ironcore-prx, ironcore
+
+```
+127.0.0.1	localhost
+192.168.0.129	ironcore-db.WORKGROUP	ironcore-db
+192.168.0.130	ironcore-prx.WORKGROUP	ironcore-prx
+192.168.0.150	ironcore.WORKGROUP		ironcore
+```
 
 ## 2. Настройка ВМ №1: Сервер базы данных PostgreSQL (`192.168.0.129`)
 

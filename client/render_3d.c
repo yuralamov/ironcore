@@ -72,9 +72,11 @@ static Color get_terrain_cell_color(const BattleMap *map, Vec2i wpos, float y_m)
 
 /** @brief Отрисовка объемного 3D-рельефа местности (Terrain Mesh) с грунтами и дорогами */
 static void draw_terrain_mesh_3d(const BattleMap *map) {
-    const int step_m = 10; // Шаг сетки 10 м для точного повторения дорог, моста и склонов
-    const int min_x = -620, max_x = 620;
-    const int min_z = -420, max_z = 420;
+    const int step_m = 25;
+    int min_x = -map->half_width_mm / METER_MM;
+    int max_x =  map->half_width_mm / METER_MM;
+    int min_z = -map->half_height_mm / METER_MM;
+    int max_z =  map->half_height_mm / METER_MM;
 
     rlBegin(RL_TRIANGLES);
     for (int z = min_z; z < max_z; z += step_m) {
@@ -89,7 +91,6 @@ static void draw_terrain_mesh_3d(const BattleMap *map) {
             float y01 = (float)map_get_elevation_mm(map, p01) / METER_MM;
             float y11 = (float)map_get_elevation_mm(map, p11) / METER_MM;
 
-            // Цвет ячейки берем по центру квада, чтобы шоссе и брод имели четкие края
             Vec2i p_mid = { (x + step_m / 2) * METER_MM, -(z + step_m / 2) * METER_MM };
             Color col = get_terrain_cell_color(map, p_mid, (y00 + y11) * 0.5f);
 
@@ -104,9 +105,6 @@ static void draw_terrain_mesh_3d(const BattleMap *map) {
         }
     }
     rlEnd();
-
-    // Водная гладь на уровне Y = -0.15 м (ниже моста дороги, но выше дна реки)
-    DrawCube((Vector3){ 240.0f, -0.25f, 0.0f }, 42.0f, 0.2f, 800.0f, Fade((Color){ 35, 105, 195, 255 }, 0.72f));
 }
 
 void render_3d_battle(ClientApp *app, uint32_t now_ms) {
@@ -263,11 +261,18 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
     int mm_size = 220;
     int mm_x = SCREEN_W - mm_size - 15;
     int mm_y = 15;
-    float mm_scale = (float)mm_size / 1200.0f; // Вся карта 1200м вписывается в 220px
+    float mm_scale = (float)mm_size / ((float)(app->map.half_width_mm * 2) / METER_MM);
     Vector2 mm_c = { mm_x + mm_size * 0.5f, mm_y + mm_size * 0.5f };
 
-    DrawRectangle(mm_x, mm_y, mm_size, mm_size, Fade((Color){ 24, 28, 30, 255 }, 0.72f));
-    DrawRectangleLines(mm_x, mm_y, mm_size, mm_size, Fade(RAYWHITE, 0.6f));
+    if (app->has_tactical_tex) {
+        DrawTexturePro(app->tactical_tex,
+            (Rectangle){ 0, 0, (float)app->tactical_tex.width, (float)app->tactical_tex.height },
+            (Rectangle){ (float)mm_x, (float)mm_y, (float)mm_size, (float)mm_size },
+            (Vector2){ 0, 0 }, 0.0f, Fade(WHITE, 0.82f));
+    } else {
+        DrawRectangle(mm_x, mm_y, mm_size, mm_size, Fade((Color){ 24, 28, 30, 255 }, 0.72f));
+    }
+    DrawRectangleLines(mm_x, mm_y, mm_size, mm_size, Fade(RAYWHITE, 0.7f));
 
     for (int i = 0; i < MAX_PLAYERS; i++) {
         TrackedContact *tc = &app->tracked[i];

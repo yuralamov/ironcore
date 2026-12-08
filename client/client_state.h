@@ -62,6 +62,8 @@ typedef struct {
     uint32_t session_score;
 
     BattleMap map;
+    Texture2D tactical_tex;
+    bool has_tactical_tex;
     TrackedContact tracked[MAX_PLAYERS];
 
     uint8_t selected_shell;

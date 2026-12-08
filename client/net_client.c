@@ -169,9 +169,12 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->smoke_grenades = hs->smoke_grenades;
 
                         if (app->in_battle) {
+                            app->pos = (app->my_team == TEAM_ALPHA) ? app->map.spawn_alpha : app->map.spawn_bravo;
+                            app->hull_yaw = (app->my_team == TEAM_ALPHA) ? app->map.spawn_alpha_yaw : app->map.spawn_bravo_yaw;
+                            app->turret_yaw = app->hull_yaw;
+                            app->drift_yaw = app->hull_yaw;
                             app->is_destroyed = false;
                             app->is_overturned = false;
-                            app->drift_yaw = app->hull_yaw;
                             app->engine_damaged = false;
                             app->fuel_leaking = false;
                             app->fuel_ml = (uint32_t)app->max_fuel_l * 1000;
