@@ -71,12 +71,23 @@ static Color get_terrain_cell_color(const BattleMap *map, Vec2i wpos, float y_m)
 }
 
 /** @brief Отрисовка объемного 3D-рельефа местности (Terrain Mesh) с грунтами и дорогами */
-static void draw_terrain_mesh_3d(const BattleMap *map) {
+static void draw_terrain_mesh_3d(const BattleMap *map, Vec2i center_pos) {
     const int step_m = 25;
-    int min_x = -map->half_width_mm / METER_MM;
-    int max_x =  map->half_width_mm / METER_MM;
-    int min_z = -map->half_height_mm / METER_MM;
-    int max_z =  map->half_height_mm / METER_MM;
+    int cx_m = ((center_pos.x / METER_MM) / step_m) * step_m;
+    int cz_m = ((-center_pos.y / METER_MM) / step_m) * step_m;
+
+    int min_x = cx_m - 350, max_x = cx_m + 350;
+    int min_z = cz_m - 350, max_z = cz_m + 350;
+
+    int map_min_x = -map->half_width_mm / METER_MM;
+    int map_max_x =  map->half_width_mm / METER_MM;
+    int map_min_z = -map->half_height_mm / METER_MM;
+    int map_max_z =  map->half_height_mm / METER_MM;
+
+    if (min_x < map_min_x) min_x = map_min_x;
+    if (max_x > map_max_x) max_x = map_max_x;
+    if (min_z < map_min_z) min_z = map_min_z;
+    if (max_z > map_max_z) max_z = map_max_z;
 
     rlBegin(RL_TRIANGLES);
     for (int z = min_z; z < max_z; z += step_m) {
@@ -151,17 +162,19 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
     BeginMode3D(cam);
 
     // Земля (поле боя) и координатная сетка
-    draw_terrain_mesh_3d(&app->map);
+    draw_terrain_mesh_3d(&app->map, app->pos);
 
     // Тыловые базы команд (маркерные зоны на земле)
     DrawCube((Vector3){ -540.0f, 0.08f, 0.0f }, 80.0f, 0.15f, 120.0f, Fade(BLUE, 0.45f));
     DrawCube((Vector3){  540.0f, 0.08f, 0.0f }, 80.0f, 0.15f, 120.0f, Fade(RED, 0.45f));
 
     // Капитальные здания и укрытия
-    for (uint8_t i = 0; i < app->map.obstacle_count; i++) {
+    for (uint16_t i = 0; i < app->map.obstacle_count; i++) {
         ObstacleBox *b = &app->map.obstacles[i];
         float cx = ((float)(b->min_x + b->max_x) * 0.5f) / METER_MM;
         float cz = -((float)(b->min_y + b->max_y) * 0.5f) / METER_MM;
+        if (fabsf(cx - me_3d.x) > 450.0f || fabsf(cz - me_3d.z) > 450.0f) continue;
+
         float sx = (float)(b->max_x - b->min_x) / METER_MM;
         float sz_len = (float)(b->max_y - b->min_y) / METER_MM;
         float surf_y = (float)map_get_elevation_mm(&app->map, (Vec2i){ (int32_t)(cx * METER_MM), (int32_t)(-cz * METER_MM) }) / METER_MM;
