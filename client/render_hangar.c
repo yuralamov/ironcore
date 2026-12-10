@@ -123,7 +123,7 @@ void render_hangar_screen(ClientApp *app) {
     } else if (app->condition_pct < 20) {
         btn_col = MAROON;
         uint32_t need_pct = 20 - app->condition_pct;
-        uint32_t sec_left = need_pct * 3; // Минимальное ожидание (с учетом форы новичка)
+        uint32_t sec_left = need_pct * 3;
         btn_text = TextFormat("CRITICAL DAMAGE (%u%%): WAIT ~%u SEC FOR REPAIR", app->condition_pct, sec_left);
     }
 
