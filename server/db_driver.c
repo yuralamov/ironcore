@@ -140,10 +140,8 @@ bool db_load_or_create_player(const char *callsign, PlayerDbRecord *out) {
         "mod_slot_0, mod_slot_1, mod_slot_2, mod_slot_3, mod_slot_4, mod_slot_5, "
         "vehicle_condition, crew_med_status, created_at, last_logout_ts "
         "FROM players WHERE callsign = $1;";
-
     PGresult *res = PQexecParams(pg_conn, sel, 1, NULL, params, NULL, NULL, 0);
     if (PQresultStatus(res) == PGRES_TUPLES_OK && PQntuples(res) > 0) {
-        out->db_id             = (uint32_t)strtoul(PQgetvalue(res, 0, 0), NULL, 10);
         out->score_balance     = (uint32_t)strtoul(PQgetvalue(res, 0, 1), NULL, 10);
         out->crew_xp           = (uint32_t)strtoul(PQgetvalue(res, 0, 2), NULL, 10);
         out->active_chassis_id = (uint16_t)atoi(PQgetvalue(res, 0, 3));
@@ -170,7 +168,6 @@ bool db_load_or_create_player(const char *callsign, PlayerDbRecord *out) {
         PQclear(res);
         return false;
     }
-    out->db_id = (uint32_t)strtoul(PQgetvalue(res, 0, 0), NULL, 10);
     out->score_balance = 1800;
     out->active_chassis_id = 0;
     out->vehicle_condition = 100;
@@ -190,7 +187,6 @@ bool db_load_or_create_player(const char *callsign, PlayerDbRecord *out) {
     sqlite3_bind_text(stmt, 1, callsign, -1, SQLITE_STATIC);
 
     if (sqlite3_step(stmt) == SQLITE_ROW) {
-        out->db_id             = (uint32_t)sqlite3_column_int64(stmt, 0);
         out->score_balance     = (uint32_t)sqlite3_column_int64(stmt, 1);
         out->crew_xp           = (uint32_t)sqlite3_column_int64(stmt, 2);
         out->active_chassis_id = (uint16_t)sqlite3_column_int(stmt, 3);
@@ -214,7 +210,6 @@ bool db_load_or_create_player(const char *callsign, PlayerDbRecord *out) {
     sqlite3_finalize(stmt);
     if (!ok) return false;
 
-    out->db_id = (uint32_t)sqlite3_last_insert_rowid(sqlite_db);
     out->score_balance = 1800;
     out->active_chassis_id = 0;
     out->vehicle_condition = 100;
