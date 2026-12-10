@@ -173,7 +173,7 @@ bool db_load_or_create_player(const char *callsign, PlayerDbRecord *out) {
     out->vehicle_condition = 100;
     out->crew_med_status = 100;
     PQclear(res);
-    printf("[DB-PG] Created new recruit '%s' (ID: %u, Start Budget: 1800 pts)\n", callsign, out->db_id);
+    printf("[DB-PG] Created new recruit '%s' (Start Budget: 1800 pts)\n", callsign);
     return true;
 #else
     if (!sqlite_db) return false;
