@@ -89,8 +89,10 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    if (!db_connect(DB_DRIVER_SQLITE, "server/data/ironcore.db")) {
-        logger_log(LOG_ERROR, "Failed to connect to SQLite database.");
+    DbDriverType drv = (strcmp(world.scenario.db_driver, "POSTGRES") == 0)
+                        ? DB_DRIVER_POSTGRES : DB_DRIVER_SQLITE;
+    if (!db_connect(drv, world.scenario.db_conn_str)) {
+        logger_log(LOG_ERROR, "Failed to connect to database (%s).", world.scenario.db_driver);
         return 1;
     }
 

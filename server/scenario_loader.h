@@ -29,6 +29,9 @@ typedef struct {
     uint32_t score_limit;
     uint32_t victory_bonus_pts;
     bool friendly_fire;
+    
+    char db_driver[16];
+    char db_conn_str[256];
 } BattleScenario;
 
 void scenario_load_defaults(BattleScenario *sc);

@@ -26,6 +26,8 @@ void scenario_load_defaults(BattleScenario *sc) {
     sc->fixed_hour = 12;
     snprintf(sc->weather_mode, sizeof(sc->weather_mode), "DYNAMIC");
     sc->friendly_fire = true;
+    snprintf(sc->db_driver, sizeof(sc->db_driver), "SQLITE");
+    snprintf(sc->db_conn_str, sizeof(sc->db_conn_str), "server/data/ironcore.db");
 }
 
 bool scenario_load_from_ini(BattleScenario *sc, const char *ini_path) {
@@ -66,6 +68,10 @@ bool scenario_load_from_ini(BattleScenario *sc, const char *ini_path) {
             sc->victory_bonus_pts = (uint32_t)strtoul(v, NULL, 10);
         } else if (strcmp(k, "friendly_fire") == 0) {
             sc->friendly_fire = (atoi(v) != 0);
+        } else if (strcmp(k, "driver") == 0) {
+          snprintf(sc->db_driver, sizeof(sc->db_driver), "%s", v);
+        } else if (strcmp(k, "conn_str") == 0) {
+          snprintf(sc->db_conn_str, sizeof(sc->db_conn_str), "%s", v);
         }
     }
     fclose(f);

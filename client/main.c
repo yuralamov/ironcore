@@ -9,6 +9,7 @@
 #include <raylib.h>
 #include "client_state.h"
 #include "render_driver.h"
+#include "app_icon.h"
 
 int main(int argc, char **argv) {
     const char *server_ip = (argc >= 2) ? argv[1] : "127.0.0.1";
@@ -38,8 +39,10 @@ int main(int argc, char **argv) {
     }
 
     InitWindow(SCREEN_W, SCREEN_H, "IronCore: Tactical Armored Warfare (2D / 3D)");
-    if (FileExists("assets/icon.png")) {
-        Image icon = LoadImage("assets/icon.png");
+    Image icon = LoadImageFromMemory(".png", assets_ironcore_logo_png, (int)assets_ironcore_logo_png_len);
+    if (icon.data != NULL) {
+        ImageFormat(&icon, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        ImageResize(&icon, 64, 64);
         SetWindowIcon(icon);
         UnloadImage(icon);
     }
