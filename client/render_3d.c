@@ -116,6 +116,13 @@ static void draw_terrain_mesh_3d(const BattleMap *map, Vec2i center_pos) {
         }
     }
     rlEnd();
+    
+    float water_w = (float)(max_x - min_x);
+    float water_l = (float)(max_z - min_z);
+    float water_cx = (float)(min_x + max_x) * 0.5f;
+    float water_cz = (float)(min_z + max_z) * 0.5f;
+    DrawCube((Vector3){ water_cx, -0.05f, water_cz }, water_w, 0.08f, water_l,
+             Fade((Color){ 30, 95, 185, 255 }, 0.68f));
 }
 
 void render_3d_battle(ClientApp *app, uint32_t now_ms) {

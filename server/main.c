@@ -72,7 +72,7 @@ int main(void) {
 
     ServerWorld world = {0};
     world.battle_seed = 0x5A17C0DE;
-    map_load_bundle(&world.world_map, "assets/maps/River_Salient_1");
+    map_load_bundle(&world.world_map, "assets/maps/River_Salient4");
     env_init_default(&world.env);
 
     if (!data_load_chassis(&world.catalog, "server/data/chassis.csv") ||
