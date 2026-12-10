@@ -17,6 +17,7 @@
 #include "../common/catalog.h"
 #include "../common/environment.h"
 #include "db_interface.h"
+#include "scenario_loader.h"
 
 #define MAX_PROJECTILES 128
 
@@ -109,6 +110,7 @@ typedef struct {
     ActiveProjectile projectiles[MAX_PROJECTILES];
     ActiveSmokeCloud smokes[MAX_SMOKE_CLOUDS];
     ActiveWreck wrecks[MAX_WRECKS];
+    BattleScenario scenario;
 } ServerWorld;
 
 // Прототипы подсистем сервера

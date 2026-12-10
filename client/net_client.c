@@ -84,6 +84,21 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->drive_type = w->drive_type;
                         app->battery_ah = w->battery_ah;
                         app->battery_charge_pct = 100.0f;
+                        if (w->map_bundle[0] != '\0' && strcmp(app->map.name, w->map_bundle) != 0) {
+                            map_load_bundle(&app->map, w->map_bundle);
+                            snprintf(app->map.name, sizeof(app->map.name), "%s", w->map_bundle);
+
+                            if (app->has_tactical_tex) {
+                                UnloadTexture(app->tactical_tex);
+                                app->has_tactical_tex = false;
+                            }
+                            char tex_path[128];
+                            snprintf(tex_path, sizeof(tex_path), "%s/tactical_2d.png", w->map_bundle);
+                            if (FileExists(tex_path)) {
+                                app->tactical_tex = LoadTexture(tex_path);
+                                app->has_tactical_tex = (app->tactical_tex.id > 0);
+                            }
+                        }
                     } else if (type == PACKET_INTEL_UPDATE && event.packet->dataLength >= 6) {
                         PacketIntelUpdate *intel = (PacketIntelUpdate *)event.packet->data;
                         for (uint8_t i = 0; i < intel->contact_count; i++) {

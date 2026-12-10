@@ -28,7 +28,7 @@ int main(int argc, char **argv) {
     app.view_mode = VIEW_MODE_3D_WORLD;
     app.cam_3d_mode = CAM_3D_THIRD_PERSON;
 
-    map_load_bundle(&app.map, "assets/maps/River_Salient4");
+    map_init_default(&app.map);
     env_init_default(&app.env);
     crew_init_healthy(&app.crew);
 
@@ -42,10 +42,6 @@ int main(int argc, char **argv) {
         Image icon = LoadImage("assets/icon.png");
         SetWindowIcon(icon);
         UnloadImage(icon);
-    }
-    if (FileExists("assets/maps/River_Salient4/tactical_2d.png")) {
-        app.tactical_tex = LoadTexture("assets/maps/River_Salient4/tactical_2d.png");
-        app.has_tactical_tex = (app.tactical_tex.id > 0);
     }
 
     SetTargetFPS(60);

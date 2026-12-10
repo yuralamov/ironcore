@@ -61,10 +61,12 @@ static void send_welcome_with_stats(ServerWorld *world, ServerPlayer *p) {
         .ammo_capacity = (uint16_t)(p->ammo_ap + p->ammo_he + p->ammo_smoke),
         .battery_ah = p->battery_ah
     };
+    snprintf(wpkt.map_bundle, sizeof(wpkt.map_bundle), "%s", world->scenario.map_bundle);
     enet_peer_send(p->peer, 0, enet_packet_create(&wpkt, sizeof(wpkt), ENET_PACKET_FLAG_RELIABLE));
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    const char *scenario_path = (argc >= 2) ? argv[1] : "server/data/battle.ini";
     signal(SIGINT, handle_sigint);
     signal(SIGTERM, handle_sigint);
 
@@ -72,7 +74,13 @@ int main(void) {
 
     ServerWorld world = {0};
     world.battle_seed = 0x5A17C0DE;
-    map_load_bundle(&world.world_map, "assets/maps/River_Salient4");
+
+    if (!scenario_load_from_ini(&world.scenario, scenario_path)) {
+        logger_log(LOG_INFO, "Using default built-in scenario (no %s found)", scenario_path);
+    }
+    logger_log(LOG_INFO, "Scenario '%s' loaded | Map: %s", world.scenario.name, world.scenario.map_bundle);
+
+    map_load_bundle(&world.world_map, world.scenario.map_bundle);
     env_init_default(&world.env);
 
     if (!data_load_chassis(&world.catalog, "server/data/chassis.csv") ||
