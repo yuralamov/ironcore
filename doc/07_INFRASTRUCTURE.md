@@ -116,8 +116,7 @@ stream {
     server {
         listen 7777 udp reuseport;
         proxy_pass ironcore_game_udp;
-        proxy_responses 1;
-        proxy_timeout 30s;
+        proxy_timeout 60s;
     }
 }
 ```
