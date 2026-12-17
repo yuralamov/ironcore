@@ -34,7 +34,7 @@ openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
 │       ├── surface_mask.bin                # Бинарная маска покрытий 1..9 (16b header ICSM)
 │       ├── splat_map.png                   # RGBA8888 маска весов материалов (1024x1024)
 │       ├── tactical_2d.png                 # Штабной планшет с изогипсами (2048x2048)
-│       └── env_objects_override.json       # (Опционально) Локальные переопределения карты
+│       └── env_objects.json                # (Опционально) Локальные переопределения карты
 ├── vehicles/                               # Пакеты бронетехники из ironcore_vehicle_studio
 │   └── <vehicle_id>/                       # Например: /var/www/ironcore_assets/vehicles/t34_85/
 │       ├── vehicle.icveh                   # Паспорт машины, бронирования, слотов и Empty-узлов
