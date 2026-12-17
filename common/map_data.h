@@ -27,8 +27,47 @@ typedef enum {
     SURFACE_DIRT_ROAD    = 3,
     SURFACE_SWAMP        = 4,
     SURFACE_SHALLOW_FORD = 5,
-    SURFACE_DEEP_WATER   = 6
+    SURFACE_DEEP_WATER   = 6,
+    SURFACE_CONCRETE     = 7,
+    SURFACE_GRAVEL       = 8,
+    SURFACE_TYPE_COUNT   = 9
 } SurfaceType;
+
+typedef enum {
+    SOUND_SOFT      = 0,
+    SOUND_ASPHALT   = 1,
+    SOUND_DIRT      = 2,
+    SOUND_MUD       = 3,
+    SOUND_WATER     = 4,
+    SOUND_SUBMERGED = 5,
+    SOUND_HARD      = 6, // Гулко по бетону
+    SOUND_CRUNCH    = 7  // Хруст щебня
+} SurfaceSoundType;
+
+typedef struct {
+    int32_t speed_pct;       // Коэффициент скорости (100 = 1.00)
+    int32_t grip_pct;        // Коэффициент сцепления с дорогой
+    uint8_t dust_pct;        // Интенсивность пыли (0..100)
+    uint8_t audio_radius_pct;// Множитель слышимости хода (100 = 1.00)
+    SurfaceSoundType sound;  // Тембр звука ходовой части
+} SurfacePhysicsSpec;
+
+static inline SurfacePhysicsSpec map_get_surface_physics(SurfaceType surf) {
+    static const SurfacePhysicsSpec table[SURFACE_TYPE_COUNT] = {
+        [0]                    = {  70,  75, 15,  85, SOUND_SOFT },
+        [SURFACE_PLOWED_FIELD] = {  70,  75, 15,  85, SOUND_SOFT },
+        [SURFACE_ASPHALT]      = { 100, 100,  0, 100, SOUND_ASPHALT },
+        [SURFACE_DIRT_ROAD]    = {  85,  80, 55,  95, SOUND_DIRT },
+        [SURFACE_SWAMP]        = {  25,  35,  0,  75, SOUND_MUD },
+        [SURFACE_SHALLOW_FORD] = {  45,  50,  0, 110, SOUND_WATER },
+        [SURFACE_DEEP_WATER]   = {  35,  40,  0,  50, SOUND_SUBMERGED },
+        [SURFACE_CONCRETE]     = { 100,  95,  0, 125, SOUND_HARD },
+        [SURFACE_GRAVEL]       = {  65,  70, 90, 120, SOUND_CRUNCH }
+    };
+    if (surf < 1 || surf >= SURFACE_TYPE_COUNT) return table[SURFACE_PLOWED_FIELD];
+    return table[surf];
+}
+
 
 typedef struct {
     SurfaceType type;
@@ -185,7 +224,7 @@ static inline SurfaceType map_get_surface_at(const BattleMap *map, Vec2i pos) {
         if (cy >= map->mask_rows) cy = map->mask_rows - 1;
 
         uint8_t val = map->mask_data[cy * map->mask_cols + cx];
-        if (val >= SURFACE_PLOWED_FIELD && val <= SURFACE_DEEP_WATER) return (SurfaceType)val;
+        if (val >= SURFACE_PLOWED_FIELD && val <= SURFACE_GRAVEL) return (SurfaceType)val;
     }
 
     int32_t elev = map_get_elevation_mm(map, pos);
@@ -196,7 +235,7 @@ static inline SurfaceType map_get_surface_at(const BattleMap *map, Vec2i pos) {
 
 static inline int32_t map_get_mobility_factor_pct(const BattleMap *map, Vec2i pos, int32_t heading_yaw, int32_t speed_mm_s) {
     SurfaceType surf = map_get_surface_at(map, pos);
-    int32_t factor = 70;
+    int32_t factor = map_get_surface_physics(surf).speed_pct;
 
     if (surf == SURFACE_ASPHALT)           factor = 100;
     else if (surf == SURFACE_DIRT_ROAD)    factor = 85;
