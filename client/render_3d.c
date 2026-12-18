@@ -64,6 +64,9 @@ static Color get_terrain_cell_color(const BattleMap *map, Vec2i wpos, float y_m)
     if (surf == SURFACE_DIRT_ROAD)    return (Color){ 130, 110, 82, 255 };  // Грунтовая дорога
     if (surf == SURFACE_SHALLOW_FORD) return (Color){ 145, 165, 155, 255 }; // Песчаный брод
     if (surf == SURFACE_SWAMP)        return (Color){ 88, 96, 48, 255 };    // Топкое болото
+    if (surf == SURFACE_CONCRETE)     return (Color){ 115, 118, 122, 255 }; // Бетонные плиты
+    if (surf == SURFACE_GRAVEL)       return (Color){ 140, 134, 124, 255 }; // Щебень
+    if (surf == SURFACE_ICE)          return (Color){ 185, 215, 235, 255 }; // Лёд
     if (y_m < -0.2f)                  return (Color){ 50, 80, 110, 255 };   // Русло реки
     if (y_m > 7.0f)                   return (Color){ 138, 130, 102, 255 }; // Вершина холма
     if (y_m > 2.0f)                   return (Color){ 118, 132, 82, 255 };  // Склон
@@ -177,7 +180,8 @@ void render_3d_battle(ClientApp *app, uint32_t now_ms) {
 
     // Капитальные здания и укрытия
     for (uint16_t i = 0; i < app->map.obstacle_count; i++) {
-        ObstacleBox *b = &app->map.obstacles[i];
+        if (app->map.obstacles[i].state == 2) continue;
+        ObstacleBox *b = &app->map.obstacles[i].box;
         float cx = ((float)(b->min_x + b->max_x) * 0.5f) / METER_MM;
         float cz = -((float)(b->min_y + b->max_y) * 0.5f) / METER_MM;
         if (fabsf(cx - me_3d.x) > 450.0f || fabsf(cz - me_3d.z) > 450.0f) continue;
