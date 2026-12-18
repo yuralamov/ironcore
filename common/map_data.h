@@ -426,14 +426,14 @@ static inline void map_expand_vegetation_trees(BattleMap *map) {
 
         for (uint32_t t = 0; t < target && map->gen_tree_count < MAX_GEN_TREES; t++) {
             uint32_t r_dist = xorshift32(&rng) % (cz->radius_mm > 1000 ? cz->radius_mm : 1000);
-            int32_t yaw = (int32_t)(xorshift32(&rng) & ANGLE_MASK);
+            int32_t yaw = (int32_t)(xorshift32(&rng) & (ANGLE_FULL - 1));
             GeneratedTree *gt = &map->gen_trees[map->gen_tree_count++];
             gt->zone_idx = z;
             gt->tree_idx = (uint16_t)t;
             snprintf(gt->asset_id, sizeof(gt->asset_id), "%s", cz->asset_id);
             gt->pos.x = cz->center.x + (int32_t)(((int64_t)r_dist * fixed_cos(yaw)) >> TRIG_SHIFT);
             gt->pos.y = cz->center.y + (int32_t)(((int64_t)r_dist * fixed_sin(yaw)) >> TRIG_SHIFT);
-            gt->yaw_u16 = (int32_t)(xorshift32(&rng) & ANGLE_MASK);
+            gt->yaw_u16 = (int32_t)(xorshift32(&rng) & (ANGLE_FULL - 1));
             gt->fallen = false;
         }
     }
