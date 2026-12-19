@@ -19,17 +19,17 @@
 * `doc/` — полная проектная документация (`01` .. `11`).
 
 ## Документация проекта
-* `doc/01_ARCHITECTURE.md` — Архитектура, границы ответственности и контракты данных
-* `doc/02_CREW_AND_HANGAR.md` — Экипаж, контузия, Ангар, экономика и тыловые базы
-* `doc/03_VEHICLE_AND_MODULES.md` — Бронетехника, модули и контракт `ironcore_vehicle_studio` (`*.icveh`)
-* `doc/04_BALLISTICS_AND_TERRAIN.md` — 3D-баллистика OBB, покрытия дорог `1..9`, лёд и горные гряды
-* `doc/05_MAP_DESIGN.md` — Спецификация Map Bundle v2.0 (`map.icmap`, `surface_mask.bin`, `splat_map.png`, `tactical_2d.png`)
-* `doc/06_3D_AND_ENVIRONMENT.md` — 3D-рендер OpenGL 3.3, камеры, шейдеры, свет и контракт `ironcore_sound_studio` (`*.icsnd`)
-* `doc/07_INFRASTRUCTURE.md` — Общая кластерная архитектура и сетевая топология
-* `doc/08_WORLD_PHYSICS_AND_ENVIRONMENT.md` — Паспорта объектов окружения (`env_objects.json` v2) и формула разрушаемости
-* `doc/09_SERVER_GAME_NODE.md` — Развёртывание игрового сервера (`ironcore`, `.150`) и многоуровневое логирование с ротацией
-* `doc/10_SERVER_DB_NODE.md` — Развёртывание узла БД PostgreSQL (`ironcore-db`, `.129`)
-* `doc/11_SERVER_PROXY_CDN_NODE.md` — Развёртывание шлюза Nginx (`ironcore-prx`, `.130`), UDP-прокси и структура CDN ассетов
+* [doc/01_ARCHITECTURE.md](doc/01_ARCHITECTURE.md) — Архитектура, границы ответственности и контракты данных
+* [doc/02_CREW_AND_HANGAR.md](doc/02_CREW_AND_HANGAR.md) — Экипаж, контузия, Ангар, экономика и тыловые базы
+* [doc/03_VEHICLE_AND_MODULES.md](doc/03_VEHICLE_AND_MODULES.md) — Бронетехника, модули и контракт `ironcore_vehicle_studio` (`*.icveh`)
+* [doc/04_BALLISTICS_AND_TERRAIN.md](doc/04_BALLISTICS_AND_TERRAIN.md) — 3D-баллистика OBB, покрытия дорог `1..9`, лёд и горные гряды
+* [doc/05_MAP_DESIGN.md](doc/05_MAP_DESIGN.md) — Спецификация Map Bundle v2.0 (`map.icmap`, `surface_mask.bin`, `splat_map.png`, `tactical_2d.png`)
+* [doc/06_3D_AND_ENVIRONMENT.md](doc/06_3D_AND_ENVIRONMENT.md) — 3D-рендер OpenGL 3.3, камеры, шейдеры, свет и контракт `ironcore_sound_studio` (`*.icsnd`)
+* [doc/07_INFRASTRUCTURE.md](doc/07_INFRASTRUCTURE.md) — Общая кластерная архитектура и сетевая топология
+* [doc/08_WORLD_PHYSICS_AND_ENVIRONMENT.md](doc/08_WORLD_PHYSICS_AND_ENVIRONMENT.md) — Паспорта объектов окружения (`env_objects.json` v2) и формула разрушаемости
+* [doc/09_SERVER_GAME_NODE.md](doc/09_SERVER_GAME_NODE.md) — Развёртывание игрового сервера (`ironcore`, `.150`) и многоуровневое логирование с ротацией
+* [doc/10_SERVER_DB_NODE.md](doc/10_SERVER_DB_NODE.md) — Развёртывание узла БД PostgreSQL (`ironcore-db`, `.129`)
+* [doc/11_SERVER_PROXY_CDN_NODE.md](doc/11_SERVER_PROXY_CDN_NODE.md) — Развёртывание шлюза Nginx (`ironcore-prx`, `.130`), UDP-прокси и структура CDN ассетов
 
 ## Дорожная карта (Roadmap)
 - [x] **Этапы 1–11 (Ядро v1.2):** детерминированный тикрейт 30 Hz, 4 поста экипажа, контузия, разведка (`DIRECT / RADIO / AUDIO`), тыловые базы, неполная БК с риском детонации, дымовые завесы, остовы, заносы/опрокидывание, стартовый выбор новичка.
