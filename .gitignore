@@ -2,6 +2,9 @@
 server/ironcore_server
 client/ironcore_client
 
+# Локальный кэш
+cache/
+
 # Объектные файлы и результаты компиляции C
 *.o
 *.out
