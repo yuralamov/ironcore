@@ -64,6 +64,11 @@ static void send_welcome_with_stats(ServerWorld *world, ServerPlayer *p) {
         .battery_ah = p->battery_ah
     };
     snprintf(wpkt.map_bundle, sizeof(wpkt.map_bundle), "%s", world->scenario.map_bundle);
+    wpkt.scenario_count = world->scenario.scenario_count;
+    for (uint8_t i = 0; i < world->scenario.scenario_count && i < 16; i++) {
+        snprintf(wpkt.scenario_ids[i], sizeof(wpkt.scenario_ids[i]), "%s", world->scenario.scenarios[i].id);
+        snprintf(wpkt.scenario_names[i], sizeof(wpkt.scenario_names[i]), "%s", world->scenario.scenarios[i].name);
+    }
     enet_peer_send(p->peer, 0, enet_packet_create(&wpkt, sizeof(wpkt), ENET_PACKET_FLAG_RELIABLE));
 }
 
@@ -80,11 +85,28 @@ int main(int argc, char **argv) {
     if (!scenario_load_from_ini(&world.scenario, scenario_path)) {
         logger_log(LOG_INFO, "Using default built-in scenario (no %s found)", scenario_path);
     }
+    const char *scenario_path = (argc >= 2) ? argv[1] : "./etc/server.ini";
+    signal(SIGINT, handle_sigint);
+    signal(SIGTERM, handle_sigint);
+
+    ServerWorld world = {0};
+    world.battle_seed = 0x5A17C0DE;
+    scenario_load_from_ini(&world.scenario, scenario_path);
+    scenario_load_catalog(&world.scenario, world.scenario.scenarios_file);
+
+    asset_store_configure(world.scenario.dev_assets_dir,
+                          world.scenario.etc_dir,
+                          world.scenario.cache_dir);
+
+    char log_path[320];
+    snprintf(log_path, sizeof(log_path), "%s/%s", world.scenario.log_dir, world.scenario.log_file);
+    asset_mkdir_parents(log_path);
+    logger_init(log_path);
+
     logger_log(LOG_INFO, "Scenario '%s' loaded | Map: %s", world.scenario.name, world.scenario.map_bundle);
 
     char map_dir[256] = {0};
-    const char *cdn = "https://" "192.168.0" ".130/assets";
-    if (asset_ensure_map_bundle(world.scenario.map_bundle, cdn, map_dir, sizeof(map_dir))) {
+    if (asset_ensure_map_bundle(world.scenario.map_bundle, world.scenario.cdn_url, map_dir, sizeof(map_dir))) {
         map_load_bundle(&world.world_map, map_dir);
     } else {
         map_load_bundle(&world.world_map, world.scenario.map_bundle);
@@ -92,9 +114,14 @@ int main(int argc, char **argv) {
 
     env_init_default(&world.env);
 
-    if (!data_load_chassis(&world.catalog, "server/data/chassis.csv") ||
-        !data_load_modules(&world.catalog, "server/data/modules.csv")) {
-        logger_log(LOG_ERROR, "Failed to load catalog CSV files.");
+    char chassis_path[300];
+    char modules_path[300];
+    snprintf(chassis_path, sizeof(chassis_path), "%s/chassis.csv", world.scenario.etc_dir);
+    snprintf(modules_path, sizeof(modules_path), "%s/modules.csv", world.scenario.etc_dir);
+
+    if (!data_load_chassis(&world.catalog, chassis_path) ||
+        !data_load_modules(&world.catalog, modules_path)) {
+        logger_log(LOG_ERROR, "Failed to load catalog CSV files from %s.", world.scenario.etc_dir);
         return 1;
     }
 

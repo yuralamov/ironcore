@@ -91,7 +91,10 @@ typedef struct {
     uint8_t drive_type;
     uint16_t ammo_capacity;
     uint16_t battery_ah;
-    char map_bundle[64]; // Путь к бандлу карты от сервера (например, "assets/maps/River_Salient4")
+    char map_bundle[64];
+    uint8_t scenario_count;
+    char scenario_ids[16][32];
+    char scenario_names[16][64];
 } PacketWelcome;
 
 typedef struct {

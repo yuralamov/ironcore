@@ -19,7 +19,7 @@ bool net_init(ClientApp *app, const char *server_ip) {
 
     ENetAddress address = {0};
     enet_address_set_host(&address, server_ip);
-    address.port = SERVER_PORT;
+    address.port = (app->cfg_server_port > 0) ? app->cfg_server_port : SERVER_PORT;
 
     app->peer = enet_host_connect(app->host, &address, 2, 0);
     if (!app->peer) {
@@ -38,10 +38,12 @@ static void auto_switch_depleted_shell(ClientApp *app) {
     if (cur_cnt > 0) return;
 
     uint8_t cand = app->prev_selected_shell;
-    uint16_t cand_cnt = (cand == SHELL_AP) ? app->ammo_ap : ((cand == SHELL_HE) ? app->ammo_he : app->ammo_smoke);
+    uint16_t cand_cnt = (cand == SHELL_AP) ? app->ammo_ap :
+                        ((cand == SHELL_HE) ? app->ammo_he : app->ammo_smoke);
     if (cand != 0 && cand != app->selected_shell && cand_cnt > 0) {
         app->selected_shell = cand;
-        snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "AMMO DEPLETED -> AUTO-SWITCHED SHELL!");
+        snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+                 "AMMO DEPLETED -> AUTO-SWITCHED SHELL!");
         return;
     }
 
@@ -50,7 +52,8 @@ static void auto_switch_depleted_shell(ClientApp *app) {
     else if (app->ammo_smoke > 0) app->selected_shell = SHELL_SMOKE;
     else return;
 
-    snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "AMMO DEPLETED -> AUTO-SWITCHED SHELL!");
+    snprintf(app->combat_status_msg, sizeof(app->combat_status_msg),
+             "AMMO DEPLETED -> AUTO-SWITCHED SHELL!");
 }
 
 void net_update(ClientApp *app, uint32_t now_ms) {
@@ -61,7 +64,8 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                 app->connected = true;
                 PacketLogin lg = { .type = PACKET_LOGIN };
                 snprintf(lg.callsign, sizeof(lg.callsign), "%s", app->callsign);
-                enet_peer_send(app->peer, 0, enet_packet_create(&lg, sizeof(lg), ENET_PACKET_FLAG_RELIABLE));
+                enet_peer_send(app->peer, 0,
+                               enet_packet_create(&lg, sizeof(lg), ENET_PACKET_FLAG_RELIABLE));
                 break;
             }
             case ENET_EVENT_TYPE_RECEIVE:
@@ -85,10 +89,34 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->drive_type = w->drive_type;
                         app->battery_ah = w->battery_ah;
                         app->battery_charge_pct = 100.0f;
+
+                        app->scenario_count = (w->scenario_count <= 16) ? w->scenario_count : 16;
+                        bool matched = false;
+                        for (uint8_t i = 0; i < app->scenario_count; i++) {
+                            snprintf(app->scenario_ids[i], sizeof(app->scenario_ids[i]),
+                                     "%s", w->scenario_ids[i]);
+                            snprintf(app->scenario_names[i], sizeof(app->scenario_names[i]),
+                                     "%s", w->scenario_names[i]);
+                            if (strcmp(app->selected_scenario_id, app->scenario_ids[i]) == 0) {
+                                matched = true;
+                            }
+                        }
+                        if (!matched && app->scenario_count > 0) {
+                            snprintf(app->selected_scenario_id, sizeof(app->selected_scenario_id),
+                                     "%s", app->scenario_ids[0]);
+                            asset_mkdir_parents("./client/var/last_scenario.txt");
+                            FILE *sf = fopen("./client/var/last_scenario.txt", "w");
+                            if (sf) {
+                                fprintf(sf, "%s\n", app->selected_scenario_id);
+                                fclose(sf);
+                            }
+                        }
+
                         if (w->map_bundle[0] != '\0' && strcmp(app->map.name, w->map_bundle) != 0) {
                             char map_dir[256] = {0};
-                            const char *cdn = "https://" "192.168.0" ".130/assets";
-                            const char *use_dir = asset_ensure_map_bundle(w->map_bundle, cdn, map_dir, sizeof(map_dir))
+                            const char *use_dir = asset_ensure_map_bundle(w->map_bundle,
+                                                                          app->cfg_cdn_url,
+                                                                          map_dir, sizeof(map_dir))
                                                   ? map_dir : w->map_bundle;
                             map_load_bundle(&app->map, use_dir);
                             snprintf(app->map.name, sizeof(app->map.name), "%s", w->map_bundle);
@@ -104,7 +132,8 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                                 app->has_tactical_tex = (app->tactical_tex.id > 0);
                             }
                         }
-                    } else if (type == PACKET_INTEL_UPDATE && event.packet->dataLength >= 6) {
+                    }
+                    else if (type == PACKET_INTEL_UPDATE && event.packet->dataLength >= 6) {
                         PacketIntelUpdate *intel = (PacketIntelUpdate *)event.packet->data;
                         for (uint8_t i = 0; i < intel->contact_count; i++) {
                             IntelContact *c = &intel->contacts[i];
@@ -170,7 +199,8 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->session_score = rew->total_score;
                         app->bank_score += rew->last_delta;
                         snprintf(app->combat_status_msg, sizeof(app->combat_status_msg), "REWARD: +%u PTS", rew->last_delta);
-                    } else if (type == PACKET_HANGAR_SYNC && event.packet->dataLength == sizeof(PacketHangarSync)) {
+                    }
+                    else if (type == PACKET_HANGAR_SYNC && event.packet->dataLength == sizeof(PacketHangarSync)) {
                         PacketHangarSync *hs = (PacketHangarSync *)event.packet->data;
                         snprintf(app->callsign, sizeof(app->callsign), "%s", hs->callsign);
                         app->bank_score = hs->bank_score;

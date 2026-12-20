@@ -3,8 +3,11 @@
  * @brief Экран Ангара и штаба: покупка стартовой техники, модулей, настройка раскладки БК и выезд в бой.
  */
 
+#include <stdio.h>
+#include <string.h>
 #include <raylib.h>
 #include "client_state.h"
+#include "asset_store.h"
 
 void render_hangar_screen(ClientApp *app) {
     if (IsKeyPressed(KEY_F1)) net_send_hangar_action(app, HANGAR_ACT_BUY_CHASSIS, 1);
@@ -23,7 +26,6 @@ void render_hangar_screen(ClientApp *app) {
     if (IsKeyPressed(KEY_EIGHT)) net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 8);
     if (IsKeyPressed(KEY_NINE))  net_send_hangar_action(app, HANGAR_ACT_BUY_MODULE, 9);
 
-    // Настройка раскладки боекомплекта (Z/N/M: увеличить, Shift + Z/N/M: уменьшить)
     bool shift_down = (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT));
     if (IsKeyPressed(KEY_Z)) net_send_hangar_action(app, HANGAR_ACT_TUNE_AMMO, shift_down ? 4 : 1);
     if (IsKeyPressed(KEY_N)) net_send_hangar_action(app, HANGAR_ACT_TUNE_AMMO, shift_down ? 5 : 2);
@@ -40,6 +42,28 @@ void render_hangar_screen(ClientApp *app) {
         net_send_hangar_action(app, HANGAR_ACT_ENTER_BATTLE, 0);
     }
 
+    int cur_sc_idx = 0;
+    if (app->scenario_count > 0) {
+        for (uint8_t i = 0; i < app->scenario_count; i++) {
+            if (strcmp(app->selected_scenario_id, app->scenario_ids[i]) == 0) {
+                cur_sc_idx = (int)i;
+                break;
+            }
+        }
+        if (app->scenario_count > 1 &&
+            (IsKeyPressed(KEY_RIGHT_BRACKET) || IsKeyPressed(KEY_LEFT_BRACKET))) {
+            int step = IsKeyPressed(KEY_RIGHT_BRACKET) ? 1 : -1;
+            cur_sc_idx = (cur_sc_idx + step + app->scenario_count) % app->scenario_count;
+            snprintf(app->selected_scenario_id, sizeof(app->selected_scenario_id),
+                     "%s", app->scenario_ids[cur_sc_idx]);
+            asset_mkdir_parents("./client/var/last_scenario.txt");
+            FILE *sf = fopen("./client/var/last_scenario.txt", "w");
+            if (sf) {
+                fprintf(sf, "%s\n", app->selected_scenario_id);
+                fclose(sf);
+            }
+        }
+    }
     BeginDrawing();
     ClearBackground((Color){ 28, 32, 36, 255 });
 
@@ -49,8 +73,8 @@ void render_hangar_screen(ClientApp *app) {
     DrawText(TextFormat("%s: %u pts | CREW XP: %u", app->cfg.str_bank, app->bank_score, app->crew_xp), 40, 65, 16, GREEN);
 
     // Левая колонка: текущая машина, состояние, раскладка БК и слоты модулей
-    DrawRectangle(20, 110, 560, 530, (Color){ 36, 40, 46, 255 });
-    DrawRectangleLines(20, 110, 560, 530, GRAY);
+    DrawRectangle(20, 110, 560, 510, (Color){ 36, 40, 46, 255 });
+    DrawRectangleLines(20, 110, 560, 510, GRAY);
 
     const char *ch_name = "NONE (SELECT & BUY VEHICLE [F1-F5])";
     if (app->active_chassis_id == 1) ch_name = "T-34-76 (1941)";
@@ -90,8 +114,8 @@ void render_hangar_screen(ClientApp *app) {
     }
 
     // Правая колонка: покупка шасси и модулей
-    DrawRectangle(600, 110, 580, 530, (Color){ 36, 40, 46, 255 });
-    DrawRectangleLines(600, 110, 580, 530, GRAY);
+    DrawRectangle(600, 110, 580, 510, (Color){ 36, 40, 46, 255 });
+    DrawRectangleLines(600, 110, 580, 510, GRAY);
 
     DrawText("PURCHASE CHASSIS (Replaces current vehicle):", 620, 130, 16, GOLD);
     DrawText("[F1] T-34-76 (1941)           - 1000 pts", 630, 156, 15, RAYWHITE);
@@ -110,6 +134,13 @@ void render_hangar_screen(ClientApp *app) {
     DrawText("[7] OPVT Snorkel Kit (Deep Water)         - 350 pts", 630, 456, 15, RAYWHITE);
     DrawText("[8] Heavy Recovery Winch (Swamp/Tow)      - 600 pts", 630, 480, 15, RAYWHITE);
     DrawText("[9] Smoke Grenade Launcher (6x Wind Drift)  - 400 pts", 630, 504, 15, RAYWHITE);
+
+    if (app->scenario_count > 0) {
+        const char *sc_label = (app->scenario_count > 1)
+            ? TextFormat("SCENARIO: %s  ([ / ] switch)", app->scenario_names[cur_sc_idx])
+            : TextFormat("SCENARIO: %s", app->scenario_names[cur_sc_idx]);
+        DrawText(sc_label, SCREEN_W / 2 - 245, 632, 16, RAYWHITE);
+    }
 
     const char *btn_text = app->cfg.str_deploy_btn;
     Color btn_col = DARKGREEN;

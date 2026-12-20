@@ -3,7 +3,7 @@ server/ironcore_server
 client/ironcore_client
 
 # Локальный кэш
-cache/
+var/
 
 # Объектные файлы и результаты компиляции C
 *.o

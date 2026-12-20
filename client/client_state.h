@@ -122,6 +122,20 @@ typedef struct {
     ClientConfig cfg;
     uint8_t view_mode;   // RenderViewMode (0 = 2D планшет, 1 = 3D бой)
     uint8_t cam_3d_mode; // Camera3DMode (0 = 3-е лицо, 1 = Командир, 2 = Наводчик)
+    
+    char etc_dir[256];
+	char dev_assets_dir[256];
+	char cache_dir[256];
+	char log_dir[256];
+	char log_file[64];
+	char cfg_server_host[64];
+	uint16_t cfg_server_port;
+	char cfg_cdn_url[256];
+
+	char selected_scenario_id[32];
+	uint8_t scenario_count;
+	char scenario_ids[16][32];
+	char scenario_names[16][64];
 } ClientApp;
 
 bool net_init(ClientApp *app, const char *server_ip);

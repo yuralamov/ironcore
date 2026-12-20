@@ -1,0 +1,17 @@
+# /etc/systemd/system/ironcore.service
+[Unit]
+Description=IronCore Authoritative Game Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=yura
+WorkingDirectory=/home/yura/ironcore
+ExecStart=/home/yura/Desktop/myProjects/ironcore/server/ironcore_server /home/yura/Desktop/myProjects/ironcore/etc/server.ini
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
