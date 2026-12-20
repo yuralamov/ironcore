@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "client_state.h"
+#include "asset_store.h"
 
 bool net_init(ClientApp *app, const char *server_ip) {
     if (enet_initialize() != 0) return false;
@@ -85,15 +86,19 @@ void net_update(ClientApp *app, uint32_t now_ms) {
                         app->battery_ah = w->battery_ah;
                         app->battery_charge_pct = 100.0f;
                         if (w->map_bundle[0] != '\0' && strcmp(app->map.name, w->map_bundle) != 0) {
-                            map_load_bundle(&app->map, w->map_bundle);
+                            char map_dir[256] = {0};
+                            const char *cdn = "https://" "192.168.0" ".130/assets";
+                            const char *use_dir = asset_ensure_map_bundle(w->map_bundle, cdn, map_dir, sizeof(map_dir))
+                                                  ? map_dir : w->map_bundle;
+                            map_load_bundle(&app->map, use_dir);
                             snprintf(app->map.name, sizeof(app->map.name), "%s", w->map_bundle);
 
                             if (app->has_tactical_tex) {
                                 UnloadTexture(app->tactical_tex);
                                 app->has_tactical_tex = false;
                             }
-                            char tex_path[128];
-                            snprintf(tex_path, sizeof(tex_path), "%s/tactical_2d.png", w->map_bundle);
+                            char tex_path[300];
+                            snprintf(tex_path, sizeof(tex_path), "%s/tactical_2d.png", use_dir);
                             if (FileExists(tex_path)) {
                                 app->tactical_tex = LoadTexture(tex_path);
                                 app->has_tactical_tex = (app->tactical_tex.id > 0);

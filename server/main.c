@@ -9,6 +9,8 @@
 #include <signal.h>
 #include "server_state.h"
 #include "logger.h"
+#include "map_data.h"
+#include "asset_store.h"
 
 static volatile bool running = true;
 
@@ -80,7 +82,14 @@ int main(int argc, char **argv) {
     }
     logger_log(LOG_INFO, "Scenario '%s' loaded | Map: %s", world.scenario.name, world.scenario.map_bundle);
 
-    map_load_bundle(&world.world_map, world.scenario.map_bundle);
+    char map_dir[256] = {0};
+    const char *cdn = "https://" "192.168.0" ".130/assets";
+    if (asset_ensure_map_bundle(world.scenario.map_bundle, cdn, map_dir, sizeof(map_dir))) {
+        map_load_bundle(&world.world_map, map_dir);
+    } else {
+        map_load_bundle(&world.world_map, world.scenario.map_bundle);
+    }
+
     env_init_default(&world.env);
 
     if (!data_load_chassis(&world.catalog, "server/data/chassis.csv") ||
