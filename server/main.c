@@ -73,18 +73,6 @@ static void send_welcome_with_stats(ServerWorld *world, ServerPlayer *p) {
 }
 
 int main(int argc, char **argv) {
-    const char *scenario_path = (argc >= 2) ? argv[1] : "server/data/battle.ini";
-    signal(SIGINT, handle_sigint);
-    signal(SIGTERM, handle_sigint);
-
-    logger_init("server/logs/ironcore.log");
-
-    ServerWorld world = {0};
-    world.battle_seed = 0x5A17C0DE;
-
-    if (!scenario_load_from_ini(&world.scenario, scenario_path)) {
-        logger_log(LOG_INFO, "Using default built-in scenario (no %s found)", scenario_path);
-    }
     const char *scenario_path = (argc >= 2) ? argv[1] : "./etc/server.ini";
     signal(SIGINT, handle_sigint);
     signal(SIGTERM, handle_sigint);
