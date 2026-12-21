@@ -89,6 +89,9 @@ int main(int argc, char **argv) {
     char log_path[320];
     snprintf(log_path, sizeof(log_path), "%s/%s", world.scenario.log_dir, world.scenario.log_file);
     asset_mkdir_parents(log_path);
+    logger_configure(world.scenario.log_min_level,
+                     world.scenario.log_max_file_size_mb,
+                     world.scenario.log_max_backup_files);
     logger_init(log_path);
 
     logger_log(LOG_INFO, "Scenario '%s' loaded | Map: %s", world.scenario.name, world.scenario.map_bundle);

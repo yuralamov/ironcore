@@ -1,23 +1,27 @@
 /**
  * @file logger.h
- * @brief Структурированный многоуровневый логгер событий сервера (файл + консоль).
+ * @brief Многоуровневый логгер сервера с UTC-метками (мс), тиком и ротацией по размеру.
  */
 
 #ifndef IRONCORE_LOGGER_H
 #define IRONCORE_LOGGER_H
 
-#include <stdbool.h>
+#include <stdint.h>
 
-/** @brief Уровни важности журнальных сообщений */
 typedef enum {
-    LOG_INFO = 0,     // Штатные события сервера, входы/выходы игроков, награды
-    LOG_COMBAT,       // Попадания, рикошеты, тараны, уничтожение техники
-    LOG_ANTICHEAT,    // Подозрительные телепорты, спидхаки, проезд сквозь стены
-    LOG_ERROR         // Ошибки БД, сети или загрузки справочников
+    LOG_DEBUG     = 0,
+    LOG_INFO      = 1,
+    LOG_COMBAT    = 2,
+    LOG_ANTICHEAT = 3,
+    LOG_WARN      = 4,
+    LOG_ERROR     = 5
 } LogLevel;
 
-bool logger_init(const char *filepath);
-void logger_log(LogLevel level, const char *fmt, ...);
+void logger_configure(const char *min_level_str, uint32_t max_file_size_mb, uint32_t max_backup_files);
+void logger_init(const char *filepath);
+void logger_log_tick(LogLevel level, uint32_t tick, const char *fmt, ...);
 void logger_close(void);
+
+#define logger_log(level, ...) logger_log_tick((level), 0u, __VA_ARGS__)
 
 #endif // IRONCORE_LOGGER_H
