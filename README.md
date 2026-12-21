@@ -6,17 +6,18 @@
 
 Проект построен по модульной архитектуре **Offline Compilers (Python) → Deterministic Runtime (Pure C17)**:
 
-1. **`IronCore` (Pure C17)** — основной репозиторий: авторитативный выделенный сервер (`x86_64` / `ARM64`), общие детерминированные библиотеки (`common/`) и кроссплатформенный 2D/3D-клиент (`client/`).
-2. **[IronCore-Editor-DS](https://github.com/yuralamov/ironcore_editor_ds) (Python + PySide6 + OpenGL)** — студия создания и компиляции локаций (импорт DEM/OSM, скульптуринг высот, грунты, застройка, зимние клоны) в формат **Map Bundle v2.0** (`*.icmap`).
-3. **[IronCore-Editor-VS]() (планируется)** — студия сборки паспортов бронетехники и модулей (`*.icveh` + `*.glb`), настройки бронирования, Empty-узлов и точек крепления оборудования.
-4. **[IronCore-Editor-SS]() (планируется)** — студия компоновки 3D-звуковых банков (`*.icsnd`), настройки кривых затухания, доплеровских/акустических фильтров для закрытых люков и калибров вооружения.
+1. **`ironcore` (Pure C17)** — авторитативный сервер (`x86_64` / `ARM64`), общие детерминированные библиотеки (`common/`) и кроссплатформенный 2D/3D-клиент (`client/`). Рабочие каталоги: Ubuntu `/home/yura/Desktop/myProjects/ironcore`, RPi `/home/yura/ironcore`.
+2. **`ironcore_data`** — единое хранилище тяжёлых данных (`ironcore_assets/`: карты, модели `.glb`, PBR-текстуры, панорамы неба, звуки, иконки и справочники). В локальной разработке подключается по относительному пути `../ironcore_data/ironcore_assets`.
+3. **`ironcore_editor_ds` (Python + PySide6 + OpenGL)** — редактор и компилятор карт в формат **Map Bundle v2.0**.
+4. **`ironcore_editor_vs` (планируется)** — редактор бронетехники и модулей (`*.icveh` + `*.glb`).
+5. **`ironcore_editor_ss` (планируется)** — редактор 3D-звуковых банков (`*.icsnd`).
 
 ## Структура репозитория
-* `common/` — целочисленная математика (`fixed_math.h`), сетевой протокол (`protocol.h`), топография и парсеры (`map_data.h`, `env_objects.h`), 3D-баллистика OBB (`ballistics.h`), симуляция экипажа (`crew_sim.h`), каталог техники (`catalog.h`), атмосфера (`environment.h`).
-* `server/` — игровой брокер (`ENet` UDP `:7777`, `30 Hz`), баллистика и полевые операции (`combat_sim.c`, `field_ops.c`), драйвер PostgreSQL/SQLite (`db_driver.c`), загрузчик сценариев (`scenario_loader.c`, `data/battle.ini`), многоуровневый логгер с ротацией (`logger.c`).
-* `client/` — абстрактный драйвер рендера (`render_driver.h`), 3D-рендер боя (`render_3d.c`), 2D-планшет (`render_board.c`), Ангар (`render_hangar.c`), физика движения и заносов (`tank_control.c`), 3D-аудио (`sound_engine.c`), конфиги управления и локализации (`controls.ini`, `lang/*.ini`).
-* `assets/` — единый справочник объектов окружения (`specs/env_objects.json` v2), бандлы карт (`maps/<name>/`), паспорта и 3D-модели техники (`vehicles/`), модели окружения (`models/env/`), PBR-текстуры (`textures/`), звуковые банки (`sounds/`).
-* `doc/` — полная проектная документация (`01` .. `11`).
+* `assets/` — только минимальные встроенные файлы: `icons/` (`ironcore_logo.{ico,png,svg}`) и эталонный `specs/env_objects.json`.
+* `etc/` — конфигурация службы сервера (`server.ini`, `battle.ini`, `chassis.csv`, `modules.csv`, `env_objects.json`). При переезде в системную установку переносится в `/etc/ironcore/`.
+* `var/` — изменяемые данные сервера (`cache/assets/`, `db/`, `log/server.log`), в `.gitignore`. Системный аналог: `/var/ironcore/` и `/var/log/ironcore/`.
+* `client/etc/` и `client/var/` — автономные настройки (`client.ini`), кэш (`cache/assets/`), логи (`log/`) и последний выбранный сценарий (`last_scenario.txt`) клиента без обращения к системным каталогам.
+* `common/`, `server/`, `client/`, `doc/` — исходный код C17 и проектная документация (`01` .. `11`).
 
 ## Документация проекта
 * [doc/01_ARCHITECTURE.md](doc/01_ARCHITECTURE.md) — Архитектура, границы ответственности и контракты данных
